@@ -2,6 +2,8 @@ import { fileURLToPath } from 'node:url';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vitest/config';
 import { shadowAliases } from './build/shadow-aliases.ts';
+import { stripUiSdkFonts } from './build/strip-ui-sdk-fonts.ts';
+import { widgetFonts } from './build/widget-fonts.ts';
 
 // [Claude] Two builds of the same sources. The default one is the npm package: core stays external, the site's bundler resolves it. `--mode script` is the single file for sites (dist/script/webitel-widget.js): core included, loaded with one <script type="module"> tag. It stays an ES module, not IIFE, so the chat window can still be split into a chunk that loads on first open.
 export default defineConfig(({ mode }) => {
@@ -14,6 +16,10 @@ export default defineConfig(({ mode }) => {
 				features: {
 					customElement: true,
 				},
+			}),
+			stripUiSdkFonts(),
+			widgetFonts({
+				target: isScript ? 'script' : 'npm',
 			}),
 		],
 		resolve: {
@@ -31,6 +37,8 @@ export default defineConfig(({ mode }) => {
 		// [Claude] Vue is bundled into both builds, and library mode leaves `process.env.NODE_ENV` as is, which would throw in the browser.
 		define: {
 			'process.env.NODE_ENV': JSON.stringify('production'),
+			// [Claude] Only the site script loads its fonts itself, from the folder next to it (src/fonts/install-fonts.ts).
+			__WIDGET_SCRIPT_BUILD__: JSON.stringify(isScript),
 		},
 		build: {
 			lib: {
