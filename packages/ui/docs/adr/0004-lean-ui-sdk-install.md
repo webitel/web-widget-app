@@ -23,7 +23,7 @@ only reachable through the full plugin.
 ## Decision
 
 - ui-sdk gets a lean entry, `@webitel/ui-sdk/lean`
-  (`src/install-lean.ts` in webitel-ui-sdk): it sets PrimeVue up with the
+  (`src/install.lean.ts` in webitel-ui-sdk): it sets PrimeVue up with the
   Webitel theme and registers only the components, PrimeVue components and
   directives passed in, plus one PrimeVue locale. The theme settings moved to
   `primevue.options.ts`, shared with the full plugin, which behaves as before.
@@ -32,9 +32,13 @@ only reachable through the full plugin.
 
 ## Consequences
 
-- ui-sdk components render their children by global name without importing
-  them (`WtButton` renders `wt-loader` and `p-button`). The widget must
-  register those children too; Vue warns in dev about missing ones.
+- ui-sdk components used to render their children by global name without
+  importing them (`WtButton` rendered `wt-loader` and `p-button`), so the widget
+  had to register those too. After review, the components the widget uses
+  import their children themselves, and the widget registers only what it
+  renders directly. Older ui-sdk components still rely on global names; when
+  the widget starts using one, add the imports in ui-sdk (or register the
+  children here). Vue warns in dev about missing ones.
 - `wt-icon` still loads every icon; reducing that is a separate ui-sdk change.
 - While developing ui-sdk and the widget together, ui-sdk is `npm link`ed
   ([0005](0005-dedupe-vue-and-primevue-for-linked-ui-sdk.md)).
