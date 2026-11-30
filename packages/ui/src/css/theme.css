@@ -1,0 +1,41 @@
+/* [Claude] Widget theme. Included by src/app/the-app.vue, so it lands in the widget's shadow root. Colors and sizes defined in Figma's "Widget" variables come from @webitel/styleguide/web-widget (src/shadow/widget-tokens.ts). */
+:host {
+	/* Values Figma's "Widget" variables don't define (yet) */
+	--wt-widget-launcher-shadow: 0 10px 15px -3px rgba(59, 42, 138, 0.3);
+	--wt-widget-window-shadow: 0 0 22px 10px rgba(0, 0, 0, 0.08);
+	--wt-widget-z-index: 2147483000;
+
+	/*
+	 * Widget look for @webitel/ui-chats v2 (WEB-24): ui-chats reads only
+	 * --wt-chat-* variables and ships neutral defaults; these map them onto the
+	 * widget's Figma variables. Variables without a widget counterpart keep the
+	 * ui-chats defaults.
+	 */
+
+	/* history */
+	--wt-chat-gap: var(--wt-widget-semantic-gap-xs);
+	--wt-chat-padding-x: var(--wt-widget-semantic-padding-md);
+	--wt-chat-padding-y: var(--wt-widget-semantic-padding-sm);
+
+	/* message row and bubble */
+	--wt-chat-message-gap: var(--wt-widget-semantic-gap-2xs);
+	--wt-chat-bubble-gap: var(--wt-widget-semantic-gap-2xs);
+	--wt-chat-bubble-radius: var(--wt-widget-semantic-radius-xl);
+	/* the visitor's view: the operator is incoming, the visitor outgoing */
+	--wt-chat-bubble-incoming-background: var(
+		--wt-widget-components-bubble-colors-operator-background
+	);
+	--wt-chat-bubble-incoming-color: var(
+		--wt-widget-components-bubble-colors-operator-text-color
+	);
+	/* no Bubble/User/background in Figma; its text color pairs with Roles/secondary */
+	--wt-chat-bubble-outgoing-background: var(
+		--wt-widget-semantic-roles-secondary
+	);
+	--wt-chat-bubble-outgoing-color: var(
+		--wt-widget-components-bubble-colors-user-text-color
+	);
+
+	/* text */
+	--wt-chat-link-color: var(--wt-widget-semantic-roles-accent);
+}
