@@ -63,6 +63,8 @@ Both packages share one version. Build order follows `workspaces` in `package.js
 
 A pre-commit hook (husky + lint-staged) runs `biome check --write` on staged files.
 
+Technical decisions behind the ui package, with their context and alternatives: [`packages/ui/docs/adr`](packages/ui/docs/adr/README.md).
+
 ## CI
 
 Every pull request runs lint, typecheck, tests and build with publint (`.github/workflows`).
