@@ -37,6 +37,10 @@ export default defineConfig(({ mode }) => {
 		// [Claude] Vue is bundled into both builds, and library mode leaves `process.env.NODE_ENV` as is, which would throw in the browser.
 		define: {
 			'process.env.NODE_ENV': JSON.stringify('production'),
+			// [Claude] vue-i18n's build flags: the global `$t` and `<i18n-t>` that ui-sdk components use, Composition API only, no devtools in production.
+			__VUE_I18N_FULL_INSTALL__: JSON.stringify(true),
+			__VUE_I18N_LEGACY_API__: JSON.stringify(false),
+			__INTLIFY_PROD_DEVTOOLS__: JSON.stringify(false),
 			// [Claude] Only the site script loads its fonts itself, from the folder next to it (src/fonts/install-fonts.ts).
 			__WIDGET_SCRIPT_BUILD__: JSON.stringify(isScript),
 		},

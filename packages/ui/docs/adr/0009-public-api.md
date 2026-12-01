@@ -29,8 +29,8 @@ The widget sits on `@webitel/web-widget-core`, whose real API differs:
 
 - **`init(options)`** (exported by both builds) covers only this version's
   scope, where visitors are guests: `baseUrl`, `channelId`, `issuer` and an
-  optional `recaptchaSiteKey`, plus `loadFonts`, which it passes on to the
-  element.
+  optional `recaptchaSiteKey`, plus `language` and `loadFonts`, which it passes
+  on to the element.
   It creates the core client with
   `auth: { issuer }` (core makes and keeps a guest ID and gets its token with
   that issuer) and, given a site key, core's reCAPTCHA provider; adds
@@ -41,11 +41,11 @@ The widget sits on `@webitel/web-widget-core`, whose real API differs:
   `variables`, custom `storage` and placement. Sites that need them create the
   client with `createClient` and set it on the element; `init` gains options
   when the scope does.
-- **`<webitel-widget>`** takes `client` and `loadFonts` (default `true`; `false`
-  turns the site script's fonts off, see
+- **`<webitel-widget>`** takes `client`, `language` and `loadFonts` (default
+  `true`; `false` turns the site script's fonts off, see
   [0007](0007-fonts-as-separate-files-next-to-the-script.md)) as properties,
-  `loadFonts` also as the attribute `load-fonts="false"` (an attribute arrives
-  as text, so the string `"false"` is read as off). It
+  `language` and `loadFonts` also as attributes (`load-fonts="false"`: an
+  attribute arrives as text, so the string `"false"` is read as off). It
   exposes `open()` / `close()` / `toggle()` (Vue puts the
   root component's exposed members on the element) and dispatches DOM events
   with `bubbles` and `composed`, so they reach listeners outside the shadow
@@ -58,7 +58,7 @@ The widget sits on `@webitel/web-widget-core`, whose real API differs:
 | `token` + `setToken()` | `issuer` (guests only) | no signed-in visitors in this version; later, core's `auth.getToken`, which core calls again when a token expires, so there is nothing to set |
 | `bot` | `channelId` | core addresses channels; the page lists "Default bot in Application?" as open |
 | `context` | — | not in this version; core's `variables.set()` when needed |
-| `lang` | — | languages are the next step |
+| `lang` | `language` | `init` option and `<webitel-widget>` prop/attribute; see [0010](0010-languages.md) |
 | `theme` | — | customization (WEB-36) |
 | event `closed` | — | core has no "chat finished" signal yet |
 | event `auth-error` | — | it asks the site for a new token; guests have none to give. An auth failure for a guest is a setup or backend problem, shown inside the widget (errors task, WEB-39); `widget.client.on('error')` still reports it. Comes back with signed-in visitors |
@@ -67,6 +67,6 @@ The widget sits on `@webitel/web-widget-core`, whose real API differs:
 
 - Adding signed-in visitors or flow variables later is a new `init` option
   mapped onto core; sites using `createClient` directly can do it today.
-- `language`, `theme` and `closed` are added when their steps land, `auth-error` with signed-in visitors.
+- `theme` and `closed` are added when their steps land, `auth-error` with signed-in visitors.
 - The element is the event target for both entry points: `widget.element`
   after `init`, or the site's own `<webitel-widget>`.

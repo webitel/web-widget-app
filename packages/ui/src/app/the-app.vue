@@ -16,14 +16,19 @@
 
 <script setup lang="ts">
 import type { WebWidgetClient } from '@webitel/web-widget-core';
+import { usePrimeVue } from 'primevue/config';
 import {
+	computed,
 	defineAsyncComponent,
 	type PropType,
 	ref,
 	toRef,
 	useShadowRoot,
+	watch,
 } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { provideWidgetClient } from '../composables/widget-client';
+import { loadPrimevueLocale, resolveLanguage } from '../i18n';
 import { useHostEvents } from '../public-api/events';
 import { setupShadowRoot } from '../shadow';
 import WidgetLauncher from './widget-launcher.vue';
@@ -34,6 +39,11 @@ const WidgetWindow = defineAsyncComponent(() => import('./widget-window.vue'));
 const props = defineProps({
 	client: {
 		type: Object as PropType<WebWidgetClient | null>,
+		default: null,
+	},
+	/** Interface language (`uk`, `en`, …). Without it: the page's `<html lang>`, then the browser's languages, then English. */
+	language: {
+		type: String as PropType<string | null>,
 		default: null,
 	},
 	/** The widget's own fonts (site script). `false`: none is declared or downloaded, and text uses the browser's default sans-serif. */
@@ -54,6 +64,28 @@ if (shadowRoot) {
 		loadFonts: props.loadFonts !== false && props.loadFonts !== 'false',
 	});
 }
+
+const { locale } = useI18n({
+	useScope: 'global',
+});
+const primevue = usePrimeVue();
+const resolvedLanguage = computed(() => resolveLanguage(props.language));
+
+// [Claude] Before the first render, so texts appear in the right language straight away; PrimeVue's own texts follow once their file has loaded.
+watch(
+	resolvedLanguage,
+	(current) => {
+		locale.value = current;
+		loadPrimevueLocale(current).then((primevueLocale) => {
+			if (resolvedLanguage.value === current) {
+				primevue.config.locale = primevueLocale;
+			}
+		});
+	},
+	{
+		immediate: true,
+	},
+);
 
 const clientRef = toRef(props, 'client');
 const { unreadCount } = provideWidgetClient(clientRef);
