@@ -37,6 +37,39 @@ client.reset();
 
 More examples (site script, npm with Vite or Nuxt, an own core client): [packages/ui/docs/examples](packages/ui/docs/examples/README.md).
 
+### Widget on a site
+
+One call creates a guest client, adds `<webitel-chat>` to the page and connects. Visitors chat as guests: core creates and keeps a guest ID and gets its token with the Application's `issuer`. `recaptchaSiteKey` is needed only if the Application requires a captcha. Sites that need more of core (signed-in visitors, variables, custom storage) create the client with `createClient` and set it on the element.
+
+```html
+<script type="module">
+	import { init } from 'https://cdn.example.com/webitel-widget/webitel-widget.js';
+
+	const widget = init({
+		baseUrl: 'https://example.webitel.com',
+		channelId: 'your-widget-channel',
+		issuer: 'https://example.com',
+		recaptchaSiteKey: 'your-site-key', // optional
+	});
+
+	widget.ready.catch((error) => console.error(error.code));
+	document.querySelector('#chat-button').onclick = () => widget.toggle();
+	widget.element.addEventListener('unread', (event) => {
+		badge.textContent = event.detail.count;
+	});
+</script>
+```
+
+| `<webitel-chat>` | |
+| --- | --- |
+| `client` | the core client (set by `init`, or by the site) |
+| `open()` / `close()` / `toggle()` | show or hide the chat window |
+| event `open` / `close` | the window was shown or hidden |
+| event `unread` | `detail.count`: unread messages changed |
+| event `message` | `detail.message`: a new message |
+
+Events are standard DOM events that bubble out of the shadow root, so they can be listened to on the element, a parent or `document`.
+
 ### Fonts
 
 The widget uses Montserrat and Work Sans. The font files are not in the JS bundle: the browser downloads them only when widget text needs them, and only the character sets on screen. If they can't be loaded, the widget falls back to the system sans-serif font.
