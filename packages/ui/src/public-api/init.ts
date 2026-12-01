@@ -18,6 +18,8 @@ export type WebitelWidgetOptions = {
 	issuer: string;
 	/** reCAPTCHA site key, if the Application requires a captcha before issuing a guest token. */
 	recaptchaSiteKey?: string;
+	/** Interface language (`uk`, `en`, …). Without it: the page's `<html lang>`, then the browser's languages, then English. */
+	language?: string;
 };
 
 export type WebitelWidget = {
@@ -39,6 +41,7 @@ export const init = ({
 	channelId,
 	issuer,
 	recaptchaSiteKey,
+	language,
 }: WebitelWidgetOptions): WebitelWidget => {
 	defineWebitelChat();
 	const client = createClient({
@@ -57,6 +60,9 @@ export const init = ({
 		WEBITEL_CHAT_TAG,
 	) as WebitelChatElement;
 	element.client = client;
+	if (language) {
+		element.language = language;
+	}
 	document.body.append(element);
 
 	return {
