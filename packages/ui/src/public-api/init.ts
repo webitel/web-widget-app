@@ -23,6 +23,8 @@ export type WebitelWebWidgetClientOptions = {
 
 /** What `init()` sets on `<webitel-web-widget>`. */
 export type WebitelWebWidgetUiOptions = {
+	/** Interface language (`uk`, `en`, …). Without it: the page's `<html lang>`, then the browser's languages, then English. */
+	language?: string;
 	/** Load the widget's own fonts (Webitel's Montserrat and Work Sans) next to the site script. `false`: none is declared or downloaded, and text uses the browser's default sans-serif. Default `true`. The npm package never loads them itself: there the site imports `@webitel/web-widget-ui/fonts.css`, or doesn't. */
 	loadWebitelFonts?: boolean;
 };
@@ -51,7 +53,7 @@ export type WebitelWebWidget = {
 // [Claude] One call for sites without a bundler: creates a guest core client, adds `<webitel-web-widget>` to the page and connects. Only what this version needs: no signed-in visitors, no custom storage or placement. Sites that need more of core create the client themselves and set it on the element. Events come from `widget.element` (see WebitelWebWidgetEventMap).
 export const init = ({
 	client: { baseUrl, channelId, issuer, recaptchaSiteKey },
-	ui: { loadWebitelFonts = true } = {},
+	ui: { language, loadWebitelFonts = true } = {},
 }: WebitelWebWidgetOptions): WebitelWebWidget => {
 	defineWebitelWebWidget();
 	const client = createClient({
@@ -70,6 +72,9 @@ export const init = ({
 		WEBITEL_WEB_WIDGET_TAG,
 	) as WebitelWebWidgetElement;
 	element.client = client;
+	if (language) {
+		element.language = language;
+	}
 	element.loadWebitelFonts = loadWebitelFonts;
 	document.body.append(element);
 
