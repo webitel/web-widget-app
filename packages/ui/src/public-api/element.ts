@@ -1,0 +1,36 @@
+import type { WebWidgetClient } from '@webitel/web-widget-core';
+import { defineCustomElement } from 'vue';
+import { installUi } from '../app/install-ui';
+import TheApp from '../app/the-app.vue';
+
+export const WEBITEL_WIDGET_TAG = 'webitel-widget';
+
+export type WebitelWidgetProps = {
+	client: WebWidgetClient | null;
+};
+
+export type WebitelWidgetMethods = {
+	/** Shows the chat window. */
+	open(): void;
+	/** Hides the chat window. */
+	close(): void;
+	toggle(): void;
+};
+
+// [Claude] Public types stay free of Vue's, because Vue is bundled and sites using the npm package don't have it installed.
+export type WebitelWidgetElement = HTMLElement &
+	WebitelWidgetProps &
+	WebitelWidgetMethods;
+
+// [Claude] Vue's custom element instead of a hand-written one: it adds every component's styles (compiled in custom-element mode, see vite.config.ts) into the shadow root, including components that load later. Vue adds the root component's exposed methods (open/close/toggle) to the element when it mounts; its types don't describe that, hence the assertion.
+export const WebitelWidgetElement = defineCustomElement(TheApp, {
+	configureApp: installUi,
+}) as unknown as new () => WebitelWidgetElement;
+
+export function defineWebitelWidget(
+	tagName: string = WEBITEL_WIDGET_TAG,
+): void {
+	if (!customElements.get(tagName)) {
+		customElements.define(tagName, class extends WebitelWidgetElement {});
+	}
+}
