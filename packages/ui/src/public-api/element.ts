@@ -7,6 +7,8 @@ export const WEBITEL_CHAT_TAG = 'webitel-chat';
 
 export type WebitelChatProps = {
 	client: WebWidgetClient | null;
+	/** Interface language (`uk`, `en`, `ru`, `es`, `kz`, `pl`, `ro`, `uz`, `vi`). Without it: the page's `<html lang>`, then the browser's languages, then English. Also settable as the `language` attribute. */
+	language: string | null;
 };
 
 export type WebitelChatMethods = {
