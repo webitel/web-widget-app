@@ -26,6 +26,7 @@ import {
 	useShadowRoot,
 } from 'vue';
 import { provideWidgetClient } from '../composables/widget-client';
+import { useHostEvents } from '../public-api/events';
 import { setupShadowRoot } from '../shadow';
 import WidgetLauncher from './widget-launcher.vue';
 
@@ -45,21 +46,41 @@ if (shadowRoot) {
 	setupShadowRoot(shadowRoot);
 }
 
-const { unreadCount } = provideWidgetClient(toRef(props, 'client'));
+const clientRef = toRef(props, 'client');
+const { unreadCount } = provideWidgetClient(clientRef);
 
 const isOpen = ref(false);
 const isWindowInitialized = ref(false);
 
-const toggle = () => {
-	isOpen.value = !isOpen.value;
-	if (isOpen.value) {
-		isWindowInitialized.value = true;
-	}
+const open = () => {
+	isOpen.value = true;
+	isWindowInitialized.value = true;
 };
 
 const close = () => {
 	isOpen.value = false;
 };
+
+const toggle = () => {
+	if (isOpen.value) {
+		close();
+	} else {
+		open();
+	}
+};
+
+useHostEvents({
+	client: clientRef,
+	isOpen,
+	unreadCount,
+});
+
+// [Claude] Vue puts exposed members on the element itself: `document.querySelector('webitel-web-widget').open()`.
+defineExpose({
+	open,
+	close,
+	toggle,
+});
 </script>
 
 <style src="../css/theme.css"></style>
