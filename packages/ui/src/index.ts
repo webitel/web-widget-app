@@ -5,7 +5,10 @@ export {
 	type WebitelChatMethods,
 	type WebitelChatProps,
 } from './public-api/element';
-export type { WebitelChatEventMap } from './public-api/events';
+export {
+	WebitelChatEvent,
+	type WebitelChatEventMap,
+} from './public-api/events';
 export {
 	init,
 	type WebitelWidget,
