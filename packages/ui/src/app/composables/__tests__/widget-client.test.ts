@@ -4,7 +4,7 @@ import {
 	createFakeClient,
 	createMessage,
 	EMPTY_CHAT,
-} from '../../../tests/fake-client';
+} from '../../../../tests/fake-client';
 import { createWidgetClientState } from '../widget-client';
 
 describe('createWidgetClientState', () => {

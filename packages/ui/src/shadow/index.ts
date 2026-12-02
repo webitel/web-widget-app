@@ -1,5 +1,5 @@
 // [Claude] Everything a shadow root needs to host ui-sdk (PrimeVue) components: styles adopted into it, an overlay layer for popovers and tooltips, and outside-click detection that sees through the shadow boundary. Relies on the Vite aliases in packages/ui/vite.config.ts that swap PrimeVue's useStyle, Portal and Tooltip.
-import { installFonts } from '../fonts/install-fonts';
+import { installFonts } from '../app/assets/fonts/install-fonts';
 import { OVERLAY_LAYER_ATTRIBUTE } from './overlay-layer';
 import { exposeShadowTargets } from './shadow-events';
 import { registerStyleRoot } from './shadow-use-style';

@@ -35,7 +35,7 @@ The site may or may not know the visitor's language.
 - **One vue-i18n instance** created in `install-ui.ts`, in ui-sdk's own mode
   (`legacy: false`, English fallback), so ui-sdk and ui-chats components can
   share it later. The widget's texts sit under `widget.*` to stay clear of
-  theirs. Each language has its file in `src/i18n/messages/` with every text:
+  theirs. Each language has its file in `src/app/locale/<language>/` with every text:
   BA provides English, Ukrainian and Russian (Confluence "dft. Widget SDK UI" →
   Локалізація), the other six languages, and strings BA's table doesn't have
   yet, are translated by the team. PrimeVue's texts come per language from

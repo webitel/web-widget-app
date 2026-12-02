@@ -29,9 +29,9 @@ at build time with a Vite plugin in the widget.
   apps that render `wt-icon` from source keep getting every icon from the
   default install. ui-sdk sanitizes an icon when `wt-icon` reads it, since the
   shared store is reachable from the page.
-- `src/app/icons.ts` imports each SVG the widget renders
+- `src/app/assets/icons/sprite/index.ts` imports each SVG the widget renders
   from ui-sdk (`@webitel/ui-sdk/icons/sprite/<name>.svg?raw`) under the name
-  `wt-icon` is given, and `src/app/install-ui.ts` passes the list as `icons`.
+  `wt-icon` is given, and `plugins/ui-sdk-lean` passes the list as `icons`.
 
 ## Alternatives
 
@@ -49,7 +49,7 @@ at build time with a Vite plugin in the widget.
 - Page load went from 275 KB to ~162 KB gzip; both builds contain only the
   widget's icons.
 - An icon the widget starts using must be added to
-  `src/app/icons.ts`. A missing one renders as its name in
+  `src/app/assets/icons/sprite/index.ts`. A missing one renders as its name in
   plain text; nothing catches it automatically.
 - Needs a ui-sdk release with the shared repository and the lean `icons`
   option.
