@@ -6,14 +6,14 @@ import type { Plugin } from 'vite';
 const ICONS_REPOSITORY_PATTERN =
 	/ui-sdk[\\/]src[\\/]assets[\\/]icons[\\/]iconsRepository\.ts$/;
 
-/** How src/app/icons.ts imports an SVG from ui-sdk's sprite folder: `ui-sdk-icons/close.svg?raw`. */
+/** How src/app/assets/icons/sprite/index.ts imports an SVG from ui-sdk's sprite folder: `ui-sdk-icons/close.svg?raw`. */
 const ICON_PREFIX = 'ui-sdk-icons/';
 
 const WIDGET_ICONS = fileURLToPath(
-	new URL('../src/app/icons.ts', import.meta.url),
+	new URL('../src/app/assets/icons/sprite/index.ts', import.meta.url),
 );
 
-// [Claude] ui-sdk's icon repository fills itself with all 266 SVGs from its `./sprite` list as soon as `wt-icon` imports it. Here that list is swapped for the widget's own (src/app/icons.ts), so only the icons the widget renders reach the bundle. Other apps keep the full set: this runs only in the widget's build.
+// [Claude] ui-sdk's icon repository fills itself with all 266 SVGs from its `./sprite` list as soon as `wt-icon` imports it. Here that list is swapped for the widget's own (src/app/assets/icons/sprite/index.ts), so only the icons the widget renders reach the bundle. Other apps keep the full set: this runs only in the widget's build.
 export const widgetIcons = (): Plugin => {
 	let spriteDir: string | undefined;
 	let isBuild = false;
@@ -36,7 +36,7 @@ export const widgetIcons = (): Plugin => {
 			if (source.startsWith(ICON_PREFIX)) {
 				if (!spriteDir) {
 					this.error(
-						`${source}: ui-sdk's icon folder is unknown. src/app/icons.ts must only be reached through ui-sdk's icon repository.`,
+						`${source}: ui-sdk's icon folder is unknown. src/app/assets/icons/sprite/index.ts must only be reached through ui-sdk's icon repository.`,
 					);
 				}
 				return join(spriteDir, source.slice(ICON_PREFIX.length));

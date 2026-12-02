@@ -7,7 +7,7 @@ import {
 	FONT_FACES,
 	FONTS_DEV_PATH,
 	type WidgetFontFace,
-} from '../src/fonts/font-faces.ts';
+} from '../src/app/assets/fonts/font-faces.ts';
 
 const require = createRequire(import.meta.url);
 
@@ -24,7 +24,7 @@ const FONT_PACKAGES = [
 /**
  * Where each build puts the font files, relative to its output folder.
  * - `npm` (dist/): `assets/fonts/` plus `assets/fonts.css`, the `@webitel/web-widget-ui/fonts.css` entry. Relative URLs, so the site's bundler copies the files into its own build.
- * - `script` (dist/script/): `fonts/` next to the script, which declares them itself (src/fonts/install-fonts.ts). The folder is self-contained: hosting it anywhere means copying it as is.
+ * - `script` (dist/script/): `fonts/` next to the script, which declares them itself (src/app/assets/fonts/install-fonts.ts). The folder is self-contained: hosting it anywhere means copying it as is.
  */
 const FONTS_DIR = {
 	npm: 'assets/fonts/',

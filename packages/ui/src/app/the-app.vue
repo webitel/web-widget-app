@@ -27,14 +27,16 @@ import {
 	watch,
 } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { provideWidgetClient } from '../composables/widget-client';
-import { loadPrimevueLocale, resolveLanguage } from '../i18n';
 import { useHostEvents } from '../public-api/events';
 import { setupShadowRoot } from '../shadow';
-import WidgetLauncher from './widget-launcher.vue';
+import WidgetLauncher from './components/widget-launcher.vue';
+import { provideWidgetClient } from './composables/widget-client';
+import { loadPrimevueLocale, resolveLanguage } from './locale/i18n';
 
 // [Claude] A separate chunk, downloaded on the first open: the page only pays for the launcher (see build/check-size.ts).
-const WidgetWindow = defineAsyncComponent(() => import('./widget-window.vue'));
+const WidgetWindow = defineAsyncComponent(
+	() => import('./components/widget-window.vue'),
+);
 
 const props = defineProps({
 	client: {
@@ -113,7 +115,7 @@ defineExpose({
 });
 </script>
 
-<style src="../css/theme.css"></style>
+<style src="./css/theme.css"></style>
 
 <style>
 .webitel-widget {

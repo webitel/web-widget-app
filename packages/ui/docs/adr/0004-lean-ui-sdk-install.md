@@ -27,7 +27,7 @@ only reachable through the full plugin.
   Webitel theme and registers only the components, PrimeVue components and
   directives passed in, plus one PrimeVue locale. The theme settings moved to
   `primevue.options.ts`, shared with the full plugin, which behaves as before.
-- The widget installs it in `src/app/install-ui.ts` for the PrimeVue theme,
+- The widget installs it in `src/app/plugins/ui-sdk-lean` for the PrimeVue theme,
   locale and tooltip directive only. Its components import the ui-sdk
   components they render straight from ui-sdk sources, so nothing is
   registered globally and components used only in the lazily loaded chat
