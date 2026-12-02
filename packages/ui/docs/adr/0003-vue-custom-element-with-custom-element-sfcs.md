@@ -21,7 +21,7 @@ that file inside the shadow root, so components render unstyled.
 
 ## Decision
 
-- The element is `defineCustomElement(TheApp, { configureApp: installUi })`.
+- The element is `defineCustomElement(TheApp, { configureApp })` (`src/public-api/element.ts`).
   In Vue 3.5 it injects each component's styles into the shadow root when the
   component first renders, including components loaded later (async).
 - `@vitejs/plugin-vue` runs with `features.customElement: true`, so every SFC,

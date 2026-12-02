@@ -1,6 +1,11 @@
 import type { WebWidgetClient } from '@webitel/web-widget-core';
-import { defineCustomElement } from 'vue';
-import { installUi } from '../app/install-ui';
+import { type App, defineCustomElement } from 'vue';
+import { I18nInjectionKey } from 'vue-i18n';
+import { createWidgetI18n } from '../app/locale/i18n';
+import {
+	plugin as WebitelUi,
+	options as WebitelUiOptions,
+} from '../app/plugins/ui-sdk-lean';
 import TheApp from '../app/the-app.vue';
 
 export const WEBITEL_CHAT_TAG = 'webitel-chat';
@@ -24,9 +29,18 @@ export type WebitelChatElement = HTMLElement &
 	WebitelChatProps &
 	WebitelChatMethods;
 
+// [Claude] The widget's Vue app setup, like main.ts in the other apps: i18n first, then ui-sdk.
+const configureApp = (app: App): void => {
+	const i18n = createWidgetI18n();
+	app.use(i18n);
+	// [Claude] Inside a custom element, useI18n() and <i18n-t> look the instance up by this key instead of the one app.use() registers.
+	app.provide(I18nInjectionKey, i18n);
+	app.use(WebitelUi, WebitelUiOptions);
+};
+
 // [Claude] Vue's custom element instead of a hand-written one: it adds every component's styles (compiled in custom-element mode, see vite.config.ts) into the shadow root, including components that load later. Vue adds the root component's exposed methods (open/close/toggle) to the element when it mounts; its types don't describe that, hence the assertion.
 export const WebitelChatElement = defineCustomElement(TheApp, {
-	configureApp: installUi,
+	configureApp,
 }) as unknown as new () => WebitelChatElement;
 
 export function defineWebitelChat(tagName: string = WEBITEL_CHAT_TAG): void {

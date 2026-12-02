@@ -64,7 +64,7 @@ export default defineConfig(({ mode }) => {
 			__VUE_I18N_FULL_INSTALL__: JSON.stringify(true),
 			__VUE_I18N_LEGACY_API__: JSON.stringify(false),
 			__INTLIFY_PROD_DEVTOOLS__: JSON.stringify(false),
-			// [Claude] Only the site script loads its fonts itself, from the folder next to it (src/fonts/install-fonts.ts).
+			// [Claude] Only the site script loads its fonts itself, from the folder next to it (src/app/assets/fonts/install-fonts.ts).
 			__WIDGET_SCRIPT_BUILD__: JSON.stringify(isScript),
 		},
 		build: {
