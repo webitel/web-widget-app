@@ -43,7 +43,7 @@ One call creates a guest client, adds `<webitel-widget>` to the page and connect
 
 ```html
 <script type="module">
-	import { init } from 'https://cdn.example.com/webitel-widget/webitel-widget.js';
+	import { init, WebitelWidgetEvent } from 'https://cdn.example.com/webitel-widget/webitel-widget.js';
 
 	const widget = init({
 		baseUrl: 'https://example.webitel.com',
@@ -56,7 +56,7 @@ One call creates a guest client, adds `<webitel-widget>` to the page and connect
 
 	widget.ready.catch((error) => console.error(error.code));
 	document.querySelector('#chat-button').onclick = () => widget.toggle();
-	widget.element.addEventListener('unread', (event) => {
+	widget.element.addEventListener(WebitelWidgetEvent.UNREAD, (event) => {
 		badge.textContent = event.detail.count;
 	});
 </script>
@@ -72,7 +72,7 @@ One call creates a guest client, adds `<webitel-widget>` to the page and connect
 | event `unread` | `detail.count`: unread messages changed |
 | event `message` | `detail.message`: a new message |
 
-Events are standard DOM events that bubble out of the shadow root, so they can be listened to on the element, a parent or `document`.
+Events are standard DOM events that bubble out of the shadow root, so they can be listened to on the element, a parent or `document`. Their names are also exported as `WebitelWidgetEvent` (`WebitelWidgetEvent.UNREAD` is `'unread'`); plain strings work the same.
 
 ### Fonts
 
