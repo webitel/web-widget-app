@@ -9,6 +9,7 @@ import {
 	WEBITEL_WEB_WIDGET_TAG,
 	type WebitelWebWidgetElement,
 } from './element';
+import { WebitelWebWidgetEvent } from './events';
 
 const mount = async (
 	client?: WebitelWebWidgetElement['client'],
@@ -40,7 +41,7 @@ const isWindowShown = (element: WebitelWebWidgetElement) => {
 };
 
 // [Claude] Collects the widget's DOM events where a site would listen: on document, outside the shadow root.
-const listen = (...names: string[]) => {
+const listen = (...names: WebitelWebWidgetEvent[]) => {
 	const events: CustomEvent[] = [];
 	const record = (event: Event) => events.push(event as CustomEvent);
 	for (const name of names) {
@@ -109,7 +110,10 @@ describe('<webitel-web-widget>', () => {
 
 	it('opens and closes the window and tells the page', async () => {
 		const element = await mount();
-		const { events, stop } = listen('open', 'close');
+		const { events, stop } = listen(
+			WebitelWebWidgetEvent.OPEN,
+			WebitelWebWidgetEvent.CLOSE,
+		);
 
 		await element.open();
 		expect(isWindowShown(element)).toBe(true);
@@ -120,9 +124,9 @@ describe('<webitel-web-widget>', () => {
 		stop();
 
 		expect(events.map((event) => event.type)).toEqual([
-			'open',
-			'close',
-			'open',
+			WebitelWebWidgetEvent.OPEN,
+			WebitelWebWidgetEvent.CLOSE,
+			WebitelWebWidgetEvent.OPEN,
 		]);
 		expect(events.every((event) => event.bubbles && event.composed)).toBe(true);
 	});
@@ -163,7 +167,7 @@ describe('<webitel-web-widget>', () => {
 	it('shows the unread count on the launcher and reports it', async () => {
 		const fake = createFakeClient();
 		const element = await mount(fake.client);
-		const { events, stop } = listen('unread');
+		const { events, stop } = listen(WebitelWebWidgetEvent.UNREAD);
 
 		fake.setChat({
 			...EMPTY_CHAT,
@@ -211,7 +215,7 @@ describe('<webitel-web-widget>', () => {
 	it('passes new messages on as a message event', async () => {
 		const fake = createFakeClient();
 		await mount(fake.client);
-		const { events, stop } = listen('message');
+		const { events, stop } = listen(WebitelWebWidgetEvent.MESSAGE);
 		const message = createMessage(7);
 
 		fake.emit('message', message);
