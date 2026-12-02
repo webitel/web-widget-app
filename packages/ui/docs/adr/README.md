@@ -16,3 +16,4 @@ decision changes, mark the old one as superseded instead of rewriting it.
 | [0008](0008-core-client-state-as-vue-refs.md) | Core's client state mirrored as shallow refs through one provided composable |
 | [0009](0009-public-api.md) | `init()` takes core's client options; `<webitel-chat>` exposes open/close/toggle and DOM events |
 | [0010](0010-languages.md) | One vue-i18n instance in ui-sdk's mode, language from config, page or browser; PrimeVue texts per language on demand |
+| [0011](0011-only-the-widgets-icons.md) | Only the widget's icons are bundled: ui-sdk's icon list is swapped for the widget's at build time |
