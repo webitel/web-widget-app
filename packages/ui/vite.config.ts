@@ -4,6 +4,7 @@ import { defineConfig } from 'vitest/config';
 import { shadowAliases } from './build/shadow-aliases.ts';
 import { stripUiSdkFonts } from './build/strip-ui-sdk-fonts.ts';
 import { widgetFonts } from './build/widget-fonts.ts';
+import { widgetIcons } from './build/widget-icons.ts';
 
 // [Claude] Two builds of the same sources. The default one is the npm package: core stays external, the site's bundler resolves it. `--mode script` is the single file for sites (dist/script/webitel-widget.js): core included, loaded with one <script type="module"> tag. It stays an ES module, not IIFE, so the chat window can still be split into a chunk that loads on first open.
 export default defineConfig(({ mode }) => {
@@ -18,6 +19,7 @@ export default defineConfig(({ mode }) => {
 				},
 			}),
 			stripUiSdkFonts(),
+			widgetIcons(),
 			widgetFonts({
 				target: isScript ? 'script' : 'npm',
 			}),
