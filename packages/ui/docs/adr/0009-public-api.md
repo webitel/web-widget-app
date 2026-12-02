@@ -53,7 +53,8 @@ The widget sits on `@webitel/web-widget-core`, whose real API differs:
   once it is hidden. It dispatches DOM events
   with `bubbles` and `composed`, so they reach listeners outside the shadow
   root: `open`, `close`, `unread` (`detail.count`), `message`
-  (`detail.message`). Types:
+  (`detail.message`). The names are exported as `WebitelWebWidgetEvent`
+  (`WebitelWebWidgetEvent.OPEN`, …), the same form as ui-sdk's enums. Types:
   `WebitelWebWidgetElement`, `WebitelWebWidgetEventMap`.
 - Mapping of the Confluence names:
 

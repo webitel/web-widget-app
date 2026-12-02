@@ -3,6 +3,7 @@
 	"compilerOptions": {
 		"declaration": false,
 		"isolatedDeclarations": false,
+		"allowImportingTsExtensions": true,
 		"paths": {
 			"@webitel/web-widget-core": [
 				"./packages/core/src/index.ts"
