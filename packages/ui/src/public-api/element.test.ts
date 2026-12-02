@@ -93,13 +93,17 @@ describe('<webitel-chat>', () => {
 		expect(events.every((event) => event.bubbles && event.composed)).toBe(true);
 	});
 
-	it('toggles from the launcher and closes from the window', async () => {
+	it('opens from the launcher, hides it while open and closes from the window', async () => {
 		const element = await mount();
+		const isLauncherShown = () =>
+			find(element, '.widget-launcher')?.style.display !== 'none';
 
 		find(element, '.widget-launcher')?.click();
 		await vi.waitFor(() => expect(isWindowShown(element)).toBe(true));
+		expect(isLauncherShown()).toBe(false);
 		find(element, '.widget-window__header .wt-button')?.click();
 		await vi.waitFor(() => expect(isWindowShown(element)).toBe(false));
+		expect(isLauncherShown()).toBe(true);
 	});
 
 	it('shows the unread count on the launcher and reports it', async () => {
