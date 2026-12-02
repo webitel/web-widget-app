@@ -1,15 +1,15 @@
 import type { PrimeVueConfiguration } from 'primevue/config';
 import { createI18n } from 'vue-i18n';
+import en, { type WidgetMessages } from './en/en';
+import es from './es/es';
+import kz from './kz/kz';
 import { DEFAULT_LANGUAGE, type Language } from './languages';
-import en, { type WidgetMessages } from './messages/en';
-import es from './messages/es';
-import kz from './messages/kz';
-import pl from './messages/pl';
-import ro from './messages/ro';
-import ru from './messages/ru';
-import uk from './messages/uk';
-import uz from './messages/uz';
-import vi from './messages/vi';
+import pl from './pl/pl';
+import ro from './ro/ro';
+import ru from './ru/ru';
+import uk from './uk/uk';
+import uz from './uz/uz';
+import vi from './vi/vi';
 
 export { type Language, resolveLanguage } from './languages';
 

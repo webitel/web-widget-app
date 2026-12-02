@@ -28,7 +28,7 @@ Accepted. Approach discussed with the team lead.
 
 - `build/strip-ui-sdk-fonts.ts` removes all `@font-face` rules from ui-sdk's
   CSS at build time, before Vite turns it into a string.
-- The widget ships its own fonts (`src/fonts/font-faces.ts`), copied from the
+- The widget ships its own fonts (`src/app/assets/fonts/font-faces.ts`), copied from the
   `@fontsource` packages (SIL Open Font License, licenses shipped with them):
   - Montserrat variable (all weights in one file per character set): latin,
     latin-ext, cyrillic, cyrillic-ext, vietnamese;
@@ -40,7 +40,7 @@ Accepted. Approach discussed with the team lead.
   site's own Montserrat or Work Sans never mixes with the widget's. ui-sdk's
   CSS is rewritten to the widget's name followed by `sans-serif`.
 - Where the files come from (`build/widget-fonts.ts`,
-  `src/fonts/install-fonts.ts`):
+  `src/app/assets/fonts/install-fonts.ts`):
   - **site script**: `dist/script/fonts/`, next to the script. The script
     declares them itself on the page, from `new URL('fonts/', import.meta.url)`,
     so wherever the folder is hosted no other host is involved;

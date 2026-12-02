@@ -25,8 +25,8 @@ Accepted.
 
 - `build/widget-icons.ts`, a Vite plugin in the widget's build, resolves the
   repository's `./sprite` import to the widget's own list,
-  `src/app/icons.ts`, instead of ui-sdk's.
-- `src/app/icons.ts` imports each SVG from ui-sdk's sprite folder
+  `src/app/assets/icons/sprite/index.ts`, instead of ui-sdk's.
+- `src/app/assets/icons/sprite/index.ts` imports each SVG from ui-sdk's sprite folder
   (`ui-sdk-icons/<name>.svg?raw`; the plugin maps the prefix to that folder) and
   exports them under the names `wt-icon` is given.
 - The plugin fails the build if it never sees the repository's import, so a
@@ -48,7 +48,7 @@ Accepted.
 
 - Page load went from 275 KB to 160.7 KB gzip; both builds contain only the
   widget's icons.
-- An icon the widget starts using must be added to `src/app/icons.ts`. A
+- An icon the widget starts using must be added to `src/app/assets/icons/sprite/index.ts`. A
   missing one renders as its name in plain text; nothing catches it
   automatically.
 - The plugin depends on ui-sdk's internal file layout
