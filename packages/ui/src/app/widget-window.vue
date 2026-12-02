@@ -1,6 +1,6 @@
 <template>
   <section
-    aria-label="Chat"
+    :aria-label="$t('widget.window.label')"
     class="widget-window"
     role="dialog"
   >
@@ -11,7 +11,7 @@
       <div class="widget-window__actions">
         <slot name="actions" />
         <wt-button
-          aria-label="Close chat"
+          :aria-label="$t('widget.window.close')"
           :color="ButtonColor.SECONDARY"
           :size="ComponentSize.MD"
           :variant="ButtonVariant.TEXT"
@@ -26,7 +26,14 @@
     </div>
 
     <footer class="widget-window__footer typo-body-2">
-      Powered by <strong class="widget-window__brand">Webitel</strong>
+      <i18n-t
+        keypath="widget.footer.poweredBy"
+        scope="global"
+      >
+        <template #brand>
+          <strong class="widget-window__brand">Webitel</strong>
+        </template>
+      </i18n-t>
     </footer>
   </section>
 </template>

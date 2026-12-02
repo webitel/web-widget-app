@@ -16,14 +16,19 @@
 
 <script setup lang="ts">
 import type { WebWidgetClient } from '@webitel/web-widget-core';
+import { usePrimeVue } from 'primevue/config';
 import {
+	computed,
 	defineAsyncComponent,
 	type PropType,
 	ref,
 	toRef,
 	useShadowRoot,
+	watch,
 } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { provideWidgetClient } from '../composables/widget-client';
+import { loadPrimevueLocale, resolveLanguage } from '../i18n';
 import { useHostEvents } from '../public-api/events';
 import { setupShadowRoot } from '../shadow';
 import WidgetLauncher from './widget-launcher.vue';
@@ -36,6 +41,11 @@ const props = defineProps({
 		type: Object as PropType<WebWidgetClient | null>,
 		default: null,
 	},
+	/** Interface language (`uk`, `en`, …). Without it: the page's `<html lang>`, then the browser's languages, then English. */
+	language: {
+		type: String as PropType<string | null>,
+		default: null,
+	},
 });
 
 // [Claude] Runs before any child renders, so ui-sdk styles, PrimeVue's theme and its overlays already target this element's shadow root.
@@ -43,6 +53,28 @@ const shadowRoot = useShadowRoot();
 if (shadowRoot) {
 	setupShadowRoot(shadowRoot);
 }
+
+const { locale } = useI18n({
+	useScope: 'global',
+});
+const primevue = usePrimeVue();
+const resolvedLanguage = computed(() => resolveLanguage(props.language));
+
+// [Claude] Before the first render, so texts appear in the right language straight away; PrimeVue's own texts follow once their file has loaded.
+watch(
+	resolvedLanguage,
+	(current) => {
+		locale.value = current;
+		loadPrimevueLocale(current).then((primevueLocale) => {
+			if (resolvedLanguage.value === current) {
+				primevue.config.locale = primevueLocale;
+			}
+		});
+	},
+	{
+		immediate: true,
+	},
+);
 
 const clientRef = toRef(props, 'client');
 const { unreadCount } = provideWidgetClient(clientRef);

@@ -48,6 +48,7 @@ One call creates a guest client, adds `<webitel-chat>` to the page and connects.
 		channelId: 'your-widget-channel',
 		issuer: 'https://example.com',
 		recaptchaSiteKey: 'your-site-key', // optional
+		language: 'uk', // optional
 	});
 
 	widget.ready.catch((error) => console.error(error.code));
@@ -61,6 +62,7 @@ One call creates a guest client, adds `<webitel-chat>` to the page and connects.
 | `<webitel-chat>` | |
 | --- | --- |
 | `client` | the core client (set by `init`, or by the site) |
+| `language` | interface language (`en`, `uk`, `ru`, `es`, `kz`, `pl`, `ro`, `uz`, `vi`); also an HTML attribute. Without it: `<html lang>`, then the browser's languages, then English |
 | `open()` / `close()` / `toggle()` | show or hide the chat window |
 | event `open` / `close` | the window was shown or hidden |
 | event `unread` | `detail.count`: unread messages changed |
