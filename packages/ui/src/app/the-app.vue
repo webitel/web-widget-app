@@ -6,7 +6,9 @@
       v-show="isOpen"
       @close="close"
     />
+    <!-- [Claude] Hidden while the window is open: the window's own close button takes over. Kept mounted, so the badge stays up to date. -->
     <widget-launcher
+      v-show="!isOpen"
       :open="isOpen"
       :unread-count="unreadCount"
       @toggle="toggle"

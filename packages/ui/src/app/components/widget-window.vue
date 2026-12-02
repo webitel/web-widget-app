@@ -59,10 +59,7 @@ const emit = defineEmits<{
   width: var(--wt-widget-components-widget-sizes-width);
   height: var(--wt-widget-components-widget-sizes-height);
   max-width: calc(100vw - 2 * var(--wt-widget-semantic-padding-md));
-  max-height: calc(
-    100vh - 2 * var(--wt-widget-semantic-padding-md) - var(--wt-widget-components-launcher-sizes-size) -
-      var(--wt-widget-semantic-gap-sm)
-  );
+  max-height: calc(100vh - 2 * var(--wt-widget-semantic-padding-md));
   overflow: hidden;
   border: 1px solid var(--wt-widget-components-widget-colors-border-color);
   border-radius: var(--wt-widget-components-widget-sizes-border-radius);
