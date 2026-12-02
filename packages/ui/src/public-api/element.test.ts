@@ -9,6 +9,7 @@ import {
 	WEBITEL_CHAT_TAG,
 	type WebitelChatElement,
 } from './element';
+import { WebitelChatEvent } from './events';
 
 const mount = async (client?: WebitelChatElement['client']) => {
 	const element = document.createElement(
@@ -36,7 +37,7 @@ const isWindowShown = (element: WebitelChatElement) => {
 };
 
 // [Claude] Collects the widget's DOM events where a site would listen: on document, outside the shadow root.
-const listen = (...names: string[]) => {
+const listen = (...names: WebitelChatEvent[]) => {
 	const events: CustomEvent[] = [];
 	const record = (event: Event) => events.push(event as CustomEvent);
 	for (const name of names) {
@@ -71,7 +72,10 @@ describe('<webitel-chat>', () => {
 
 	it('opens and closes the window and tells the page', async () => {
 		const element = await mount();
-		const { events, stop } = listen('open', 'close');
+		const { events, stop } = listen(
+			WebitelChatEvent.OPEN,
+			WebitelChatEvent.CLOSE,
+		);
 
 		element.open();
 		await vi.waitFor(() => expect(isWindowShown(element)).toBe(true));
@@ -82,9 +86,9 @@ describe('<webitel-chat>', () => {
 		stop();
 
 		expect(events.map((event) => event.type)).toEqual([
-			'open',
-			'close',
-			'open',
+			WebitelChatEvent.OPEN,
+			WebitelChatEvent.CLOSE,
+			WebitelChatEvent.OPEN,
 		]);
 		expect(events.every((event) => event.bubbles && event.composed)).toBe(true);
 	});
@@ -101,7 +105,7 @@ describe('<webitel-chat>', () => {
 	it('shows the unread count on the launcher and reports it', async () => {
 		const fake = createFakeClient();
 		const element = await mount(fake.client);
-		const { events, stop } = listen('unread');
+		const { events, stop } = listen(WebitelChatEvent.UNREAD);
 
 		fake.setChat({
 			...EMPTY_CHAT,
@@ -149,7 +153,7 @@ describe('<webitel-chat>', () => {
 	it('passes new messages on as a message event', async () => {
 		const fake = createFakeClient();
 		await mount(fake.client);
-		const { events, stop } = listen('message');
+		const { events, stop } = listen(WebitelChatEvent.MESSAGE);
 		const message = createMessage(7);
 
 		fake.emit('message', message);

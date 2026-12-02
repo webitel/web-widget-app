@@ -1,18 +1,29 @@
 import type { Message, WebWidgetClient } from '@webitel/web-widget-core';
 import { type Ref, useHost, watch } from 'vue';
 
-/** DOM events `<webitel-chat>` dispatches; `detail` of each. */
-export type WebitelChatEventMap = {
+/** Names of the DOM events `<webitel-chat>` dispatches. */
+export const WebitelChatEvent = {
 	/** The chat window was shown. */
-	open: undefined;
+	OPEN: 'open',
 	/** The chat window was hidden. */
-	close: undefined;
+	CLOSE: 'close',
 	/** The unread count changed, e.g. for a counter on the site's own button. */
-	unread: {
+	UNREAD: 'unread',
+	/** A new message arrived or was sent. */
+	MESSAGE: 'message',
+} as const;
+
+export type WebitelChatEvent =
+	(typeof WebitelChatEvent)[keyof typeof WebitelChatEvent];
+
+/** `detail` of each DOM event `<webitel-chat>` dispatches. */
+export type WebitelChatEventMap = {
+	[WebitelChatEvent.OPEN]: undefined;
+	[WebitelChatEvent.CLOSE]: undefined;
+	[WebitelChatEvent.UNREAD]: {
 		count: number;
 	};
-	/** A new message arrived or was sent. */
-	message: {
+	[WebitelChatEvent.MESSAGE]: {
 		message: Message;
 	};
 };
@@ -43,11 +54,11 @@ export const useHostEvents = ({
 	};
 
 	watch(isOpen, (open) => {
-		dispatch(open ? 'open' : 'close', undefined);
+		dispatch(open ? WebitelChatEvent.OPEN : WebitelChatEvent.CLOSE, undefined);
 	});
 
 	watch(unreadCount, (count) => {
-		dispatch('unread', {
+		dispatch(WebitelChatEvent.UNREAD, {
 			count,
 		});
 	});
@@ -59,7 +70,7 @@ export const useHostEvents = ({
 				return;
 			}
 			const stop = current.on('message', (message) => {
-				dispatch('message', {
+				dispatch(WebitelChatEvent.MESSAGE, {
 					message,
 				});
 			});
