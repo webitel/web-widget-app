@@ -1,6 +1,6 @@
 import type { Message } from '@webitel/web-widget-core';
 import { onScopeDispose, type Ref, useHost, watch } from 'vue';
-import type { WidgetClientState } from '../composables/widget-client';
+import type { WidgetClientState } from '../app/composables/widget-client';
 
 /** Names of the DOM events `<webitel-web-widget>` dispatches. */
 export const WebitelWebWidgetEvent = {
