@@ -1,99 +1,12 @@
-import type {
-	ChatState,
-	ClientEvents,
-	ConnectionState,
-	Message,
-	WebWidgetClient,
-} from '@webitel/web-widget-core';
+import type { WebWidgetClient } from '@webitel/web-widget-core';
 import { describe, expect, it } from 'vitest';
 import { effectScope, nextTick, shallowRef } from 'vue';
+import {
+	createFakeClient,
+	createMessage,
+	EMPTY_CHAT,
+} from '../test/fake-client';
 import { createWidgetClientState } from './widget-client';
-
-const EMPTY_CHAT: ChatState = {
-	messages: [],
-	threadId: undefined,
-	readUpToSeq: 0,
-	hasOlder: false,
-};
-
-const createMessage = (
-	seq: number,
-	author: Message['author'] = 'operator',
-): Message => ({
-	id: `message-${seq}`,
-	sendId: undefined,
-	threadId: 'thread',
-	seq,
-	type: 'text',
-	author,
-	senderName: undefined,
-	text: `text ${seq}`,
-	images: [],
-	files: [],
-	location: undefined,
-	contact: undefined,
-	replyTo: undefined,
-	buttons: undefined,
-	createdAt: seq,
-	editedAt: undefined,
-	deletedAt: undefined,
-	version: 1,
-	status: 'delivered',
-	reactions: [],
-	system: undefined,
-	raw: undefined,
-});
-
-// [Claude] Only the store and the `connection` event of the real client, which is all the composable reads.
-const createFakeClient = () => {
-	let chat = EMPTY_CHAT;
-	let connectionState: ConnectionState = 'idle';
-	const listeners = new Set<() => void>();
-	const connectionHandlers = new Set<(state: ConnectionState) => void>();
-
-	const client = {
-		get connectionState() {
-			return connectionState;
-		},
-		getSnapshot: () => chat,
-		subscribe(listener: () => void) {
-			listeners.add(listener);
-			return () => {
-				listeners.delete(listener);
-			};
-		},
-		on<K extends keyof ClientEvents>(
-			event: K,
-			handler: (payload: ClientEvents[K]) => void,
-		) {
-			if (event !== 'connection') {
-				return () => {};
-			}
-			const connectionHandler = handler as (state: ConnectionState) => void;
-			connectionHandlers.add(connectionHandler);
-			return () => {
-				connectionHandlers.delete(connectionHandler);
-			};
-		},
-	} as unknown as WebWidgetClient;
-
-	return {
-		client,
-		setChat(next: ChatState) {
-			chat = next;
-			for (const listener of listeners) {
-				listener();
-			}
-		},
-		setConnection(next: ConnectionState) {
-			connectionState = next;
-			for (const handler of connectionHandlers) {
-				handler(next);
-			}
-		},
-		subscriptionCount: () => listeners.size + connectionHandlers.size,
-	};
-};
 
 describe('createWidgetClientState', () => {
 	it('mirrors the chat and the connection state of the client', () => {
@@ -103,7 +16,7 @@ describe('createWidgetClientState', () => {
 			createWidgetClientState(shallowRef(fake.client)),
 		);
 
-		fake.setConnection('connected');
+		fake.emit('connection', 'connected');
 		fake.setChat({
 			...EMPTY_CHAT,
 			messages: [
@@ -147,7 +60,7 @@ describe('createWidgetClientState', () => {
 
 		client.value = second.client;
 		await nextTick();
-		second.setConnection('reconnecting');
+		second.emit('connection', 'reconnecting');
 
 		expect(first.subscriptionCount()).toBe(0);
 		expect(second.subscriptionCount()).toBe(2);
@@ -160,7 +73,7 @@ describe('createWidgetClientState', () => {
 		const client = shallowRef<WebWidgetClient | null>(fake.client);
 		const scope = effectScope();
 		const state = scope.run(() => createWidgetClientState(client));
-		fake.setConnection('connected');
+		fake.emit('connection', 'connected');
 
 		client.value = null;
 		await nextTick();
