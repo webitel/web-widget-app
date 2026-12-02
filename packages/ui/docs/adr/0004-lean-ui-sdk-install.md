@@ -42,6 +42,7 @@ only reachable through the full plugin.
   renders directly. Older ui-sdk components still rely on global names; when
   the widget starts using one, add the imports in ui-sdk (or register the
   children here). Vue warns in dev about missing ones.
-- `wt-icon` still loads every icon; reducing that is a separate ui-sdk change.
+- `wt-icon` still loads every icon. The widget's build swaps that list for its
+  own ([0011](0011-only-the-widgets-icons.md)).
 - While developing ui-sdk and the widget together, ui-sdk is `npm link`ed
   ([0005](0005-dedupe-vue-and-primevue-for-linked-ui-sdk.md)).
