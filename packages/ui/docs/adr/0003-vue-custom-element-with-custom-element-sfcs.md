@@ -25,7 +25,7 @@ that file inside the shadow root, so components render unstyled.
   will hold more than the chat (calls, a callback request, links to other
   messengers). Components that belong to the chat keep "chat" in their own
   names.
-- The element is `defineCustomElement(TheApp, { configureApp: installUi })`.
+- The element is `defineCustomElement(TheApp, { configureApp })` (`src/public-api/element.ts`).
   In Vue 3.5 it injects each component's styles into the shadow root when the
   component first renders, including components loaded later (async).
 - `@vitejs/plugin-vue` runs with `features.customElement: true`, so every SFC,
