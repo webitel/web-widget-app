@@ -1,3 +1,4 @@
+import type { MessageSendTypingParams } from '@webitel/chat-web-sdk';
 import type { Session } from '../session/types';
 import type { Sdk } from '../transport/sdk';
 import type { HttpClient } from '../transport/types';
@@ -142,5 +143,5 @@ export interface ThreadEndpoints {
 	latest(): Promise<LatestThread>;
 	markRead(threadId: string, seq: number): Promise<void>;
 	setVariables(threadId: string, variables: Variables): Promise<void>;
-	typing(threadId: string): Promise<void>;
+	typing(threadId: string, params: MessageSendTypingParams): Promise<void>;
 }

@@ -1,4 +1,4 @@
-import type { ServiceConfig } from '@webitel/chat-web-sdk';
+import type { IChatsSocketClient, ServiceConfig } from '@webitel/chat-web-sdk';
 import type { WidgetError } from '../shared/errors';
 import type { CaptchaOptions } from '../types/auth';
 import type { ConnectionState } from '../types/client';
@@ -21,6 +21,7 @@ export interface SocketOptions {
 }
 
 export interface Socket {
+	onMessage: IChatsSocketClient['onMessage'];
 	connect(): Promise<void>;
 	disconnect(): void;
 	restart(): void;

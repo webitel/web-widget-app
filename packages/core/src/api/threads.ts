@@ -30,8 +30,8 @@ export function createThreadsApi({
 				})),
 			});
 		},
-		async typing(threadId) {
-			await sdk.messages.sendTyping(threadId);
+		async typing(threadId, params) {
+			await sdk.messages.sendTyping(threadId, params);
 		},
 	};
 }

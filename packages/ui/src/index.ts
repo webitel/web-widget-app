@@ -3,6 +3,7 @@ import {
 	type Message,
 	type MessageButtons,
 	type MessageSystem,
+	type TypingMember,
 	type WebWidgetClient,
 } from '@webitel/web-widget-core';
 
@@ -37,7 +38,6 @@ const template = `
 export class WebitelChatElement extends HTMLElement {
 	#client: WebWidgetClient | null = null;
 	#cleanup: Array<() => void> = [];
-	#typingTimer: ReturnType<typeof setTimeout> | undefined;
 	#replyTo: Message | undefined;
 
 	set client(client: WebWidgetClient | null) {
@@ -47,9 +47,7 @@ export class WebitelChatElement extends HTMLElement {
 			this.#cleanup = [
 				client.subscribe(() => this.#render()),
 				client.on('connection', () => this.#render()),
-				client.on('typing', ({ name, timeoutMs }) =>
-					this.#showTyping(name, timeoutMs),
-				),
+				client.on('typing', (members) => this.#showTyping(members)),
 			];
 		}
 		this.#render();
@@ -151,14 +149,12 @@ export class WebitelChatElement extends HTMLElement {
 		return id;
 	}
 
-	#showTyping(name: string | undefined, timeoutMs: number) {
+	#showTyping(members: TypingMember[]) {
 		const typing = this.shadowRoot?.querySelector('#typing');
 		if (!typing) return;
-		typing.textContent = `${name ?? 'Operator'} is typing…`;
-		clearTimeout(this.#typingTimer);
-		this.#typingTimer = setTimeout(() => {
-			typing.textContent = '';
-		}, timeoutMs);
+		typing.textContent = members.length
+			? `${members.map(({ name }) => name ?? 'Operator').join(', ')} is typing…`
+			: '';
 	}
 
 	#render() {

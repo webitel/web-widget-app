@@ -49,9 +49,6 @@ export type ServerEvent =
 	  }
 	| {
 			type: 'typing';
-			from: Identity | undefined;
-			name: string | undefined;
-			timeoutMs: number;
 	  }
 	| {
 			type: 'unknown';

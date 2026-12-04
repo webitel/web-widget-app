@@ -93,9 +93,6 @@ function decodeEvent(
 		case ChatsSocketMessage.Typing:
 			return {
 				type: 'typing',
-				from: readIdentity(contactOf(body, 'from')),
-				name: readString(contactOf(body, 'from'), 'name'),
-				timeoutMs: readNumber(body, 'timeout_ms') ?? 0,
 			};
 	}
 	return {

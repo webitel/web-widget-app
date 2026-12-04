@@ -112,6 +112,7 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		report: (error) => emitter.emit('error', toWidgetError(error)),
 		cursor,
 		session,
+		socket,
 	};
 
 	const history = createHistoryFeature(ctx);

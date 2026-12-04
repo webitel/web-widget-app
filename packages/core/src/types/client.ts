@@ -34,15 +34,15 @@ export interface UnknownEvent {
 	payload: unknown;
 }
 
-export interface TypingEvent {
+export interface TypingMember {
 	name: string | undefined;
-	timeoutMs: number;
+	previewText: string | undefined;
 }
 
 export type ClientEvents = {
 	connection: ConnectionState;
 	message: Message;
-	typing: TypingEvent;
+	typing: TypingMember[];
 	unknown: UnknownEvent;
 	error: WidgetError;
 	reset: undefined;
@@ -70,7 +70,7 @@ export interface ReactionsApi {
 }
 
 export interface TypingApi {
-	notify(): void;
+	notify(previewText?: string): void;
 }
 
 export interface InteractiveApi {

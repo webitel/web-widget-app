@@ -8,6 +8,11 @@ import { WidgetError } from '../shared/errors';
 import type { ConnectionState } from '../types/client';
 import type { Socket, SocketOptions } from './types';
 
+const DisconnectStatus = {
+	Unauthorized: 'UNAUTHORIZED',
+	Evicted: 'EVICTED',
+} as const;
+
 export function createSocket(options: SocketOptions): Socket {
 	const url =
 		options.url ??
@@ -72,14 +77,17 @@ export function createSocket(options: SocketOptions): Socket {
 		}
 
 		if (event.type === 'disconnected') {
-			if (event.status === 'UNAUTHORIZED' || event.code === 401) {
+			if (
+				event.status === DisconnectStatus.Unauthorized ||
+				event.code === 401
+			) {
 				authFailures += 1;
 				options.token.invalidate();
 			}
 			const error =
 				authFailures > 1
 					? new WidgetError('auth', 'Socket authorization failed')
-					: event.status === 'EVICTED'
+					: event.status === DisconnectStatus.Evicted
 						? new WidgetError('server', 'Socket connection was evicted')
 						: undefined;
 			if (error && !stop(error)) options.onError(error);
@@ -99,6 +107,7 @@ export function createSocket(options: SocketOptions): Socket {
 	};
 
 	return {
+		onMessage: (name, callback) => client.onMessage(name, callback),
 		connect() {
 			if (state === 'connected') return Promise.resolve();
 
