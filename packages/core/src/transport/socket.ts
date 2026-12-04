@@ -1,25 +1,31 @@
-import { tokenError, WidgetError } from '../shared/errors';
-import type { ConnectionState } from '../types/client';
-import { createBrowserWatcher } from './reconnect/browser-watcher';
 import {
-	createRetryScheduler,
-	DEFAULT_RETRY_POLICY,
-} from './reconnect/retry-scheduler';
-import type { DisconnectEvent, Socket, SocketOptions } from './types';
-
-const CONNECT_TIMEOUT = 10_000;
+	ChatsSocketConnectionStatus,
+	ChatsSocketMessage,
+	createChatsSocketClient,
+	createSocketConfig,
+} from '@webitel/chat-web-sdk';
+import { WidgetError } from '../shared/errors';
+import type { ConnectionState } from '../types/client';
+import type { Socket, SocketOptions } from './types';
 
 export function createSocket(options: SocketOptions): Socket {
 	const url =
 		options.url ??
 		`${options.baseUrl.replace(/\/+$/, '').replace(/^http/, 'ws')}/ws/im`;
 
-	let ws: WebSocket | null = null;
+	const client = createChatsSocketClient({
+		socketConfig: createSocketConfig({
+			baseUrl: url,
+			accessToken: () => options.token.getToken(),
+		}),
+		serviceConfig: options.serviceConfig,
+		followBrowserNetwork: true,
+	});
+
 	let state: ConnectionState = 'idle';
-	let connectTimer: ReturnType<typeof setTimeout> | undefined;
+	let active = false;
 	let hasConnected = false;
 	let authFailures = 0;
-	let lastDisconnect: DisconnectEvent | undefined;
 	let waiting: Promise<void> | undefined;
 	let settleWaiting: ((error?: WidgetError) => void) | undefined;
 
@@ -35,125 +41,62 @@ export function createSocket(options: SocketOptions): Socket {
 		return true;
 	};
 
-	const closeSocket = () => {
-		clearTimeout(connectTimer);
-		const socket = ws;
-		ws = null;
-		socket?.close();
-	};
-
-	const retries = createRetryScheduler(DEFAULT_RETRY_POLICY, () => open());
-
-	const resumeRetry = () => {
-		if (retries.isPending) retries.runNow();
-	};
-
-	const watcher = createBrowserWatcher({
-		onOffline: () => {
-			if (ws) fail(new WidgetError('network', 'Browser went offline'));
-		},
-		onOnline: resumeRetry,
-		onVisible: resumeRetry,
-	});
-
 	const stop = (error: WidgetError): boolean => {
-		retries.cancel();
-		retries.restart();
-		watcher.stop();
-		closeSocket();
+		active = false;
 		hasConnected = false;
 		authFailures = 0;
+		void client.disconnect();
 		setState('disconnected');
 		return settle(error);
 	};
 
-	const fail = (error: WidgetError) => {
-		closeSocket();
-		settle(error);
-		retries.schedule();
-		setState(hasConnected ? 'reconnecting' : 'connecting');
+	const retrying = () => {
+		if (active) setState(hasConnected ? 'reconnecting' : 'connecting');
 	};
+	client.onState(ChatsSocketConnectionStatus.Connecting, retrying);
+	client.onState(ChatsSocketConnectionStatus.Error, retrying);
+	// the sdk reports "connected" once the socket opens, before the server accepts the token
+	client.onState(ChatsSocketConnectionStatus.Connected, () => {
+		if (active) setState('authenticating');
+	});
 
-	const authenticate = async (socket: WebSocket) => {
-		setState('authenticating');
-		try {
-			const token = await options.token.getToken();
-			if (socket === ws) {
-				socket.send(
-					JSON.stringify({
-						'x-webitel-access': token,
-					}),
-				);
-			}
-		} catch (cause) {
-			if (socket === ws) fail(tokenError(cause));
-		}
-	};
-
-	const receive = (data: unknown) => {
-		const envelope = options.decode(data);
+	const receive = (name: string, payload: unknown) => {
+		const envelope = options.decode(name, payload);
 		const { event } = envelope;
 
 		if (event.type === 'connected') {
-			clearTimeout(connectTimer);
 			hasConnected = true;
 			authFailures = 0;
-			retries.restart();
 			setState('connected');
 			settle();
 		}
-		if (event.type === 'disconnected') lastDisconnect = event;
+
+		if (event.type === 'disconnected') {
+			if (event.status === 'UNAUTHORIZED' || event.code === 401) {
+				authFailures += 1;
+				options.token.invalidate();
+			}
+			const error =
+				authFailures > 1
+					? new WidgetError('auth', 'Socket authorization failed')
+					: event.status === 'EVICTED'
+						? new WidgetError('server', 'Socket connection was evicted')
+						: undefined;
+			if (error && !stop(error)) options.onError(error);
+		}
 
 		options.onEnvelope(envelope);
 	};
 
-	const handleClose = (event: CloseEvent) => {
-		const disconnect = lastDisconnect;
-		lastDisconnect = undefined;
-
-		const unauthorized =
-			disconnect?.status === 'UNAUTHORIZED' ||
-			disconnect?.code === 401 ||
-			event.reason.startsWith('401');
-		if (unauthorized) {
-			authFailures += 1;
-			options.token.invalidate();
-		}
-
-		const error =
-			authFailures > 1
-				? new WidgetError('auth', 'Socket authorization failed')
-				: disconnect?.status === 'EVICTED'
-					? new WidgetError('server', 'Socket connection was evicted')
-					: undefined;
-
-		if (error) {
-			if (!stop(error)) options.onError(error);
-			return;
-		}
-		fail(new WidgetError('network', 'Socket closed'));
-	};
-
-	function open() {
-		closeSocket();
-		const socket = new WebSocket(url);
-		ws = socket;
-		setState(hasConnected ? 'reconnecting' : 'connecting');
-
-		connectTimer = setTimeout(() => {
-			fail(new WidgetError('network', 'Socket connect timed out'));
-		}, CONNECT_TIMEOUT);
-
-		socket.onopen = () => {
-			if (socket === ws) void authenticate(socket);
-		};
-		socket.onmessage = (event) => {
-			if (socket === ws) receive(event.data);
-		};
-		socket.onclose = (event) => {
-			if (socket === ws) handleClose(event);
-		};
+	for (const name of Object.values(ChatsSocketMessage)) {
+		client.onMessage(name, (payload) => receive(name, payload));
 	}
+
+	const open = () => {
+		active = true;
+		// a failed first attempt is retried by the sdk; waiting settles on connected or stop
+		client.connect().catch(() => {});
+	};
 
 	return {
 		connect() {
@@ -168,24 +111,16 @@ export function createSocket(options: SocketOptions): Socket {
 				};
 			});
 
-			watcher.start();
-			if (retries.isPending) retries.runNow();
-			else if (!ws) open();
-
+			if (!active) open();
 			return waiting;
 		},
 		disconnect() {
 			stop(new WidgetError('network', 'Socket disconnected'));
 		},
 		restart() {
-			if (!ws) return;
-			retries.cancel();
+			if (!active) return;
+			void client.disconnect();
 			open();
-		},
-		send(command) {
-			if (state !== 'connected' || !ws) return false;
-			ws.send(JSON.stringify(command));
-			return true;
 		},
 	};
 }

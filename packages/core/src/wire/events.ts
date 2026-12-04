@@ -1,62 +1,56 @@
+import { ChatsSocketMessage } from '@webitel/chat-web-sdk';
 import { contactOf, readIdentity } from './identity';
 import { decodeSocketMemberChange } from './member';
 import { decodeMessage, decodeReactions } from './message';
-import { field, readList, readNumber, readString, readTime } from './read';
+import { readList, readNumber, readString, readTime } from './read';
 import type { Identity, ServerEnvelope, ServerEvent } from './types';
 
+// Socket events as chat-web-sdk hands them out: its event name and camelCased payload.
 export function decodeServerEnvelope(
-	data: unknown,
+	name: string,
+	payload: unknown,
 	self: Identity | undefined,
 ): ServerEnvelope {
-	const envelope = parseJson(data);
-	const payload = field(envelope, 'payload');
-	const [name = 'invalid', body] =
-		typeof payload === 'object' && payload !== null
-			? (Object.entries(payload)[0] ?? [])
-			: [];
-
 	return {
 		updatesCursor:
-			name === 'connected_event'
+			name === ChatsSocketMessage.Connected
 				? undefined
-				: readString(body, 'updates_cursor'),
-		event: decodeEvent(name, body, readString(envelope, 'id'), self),
+				: readString(payload, 'updates_cursor'),
+		event: decodeEvent(name, payload, self),
 	};
 }
 
 function decodeEvent(
 	name: string,
 	body: unknown,
-	eventId: string | undefined,
 	self: Identity | undefined,
 ): ServerEvent {
 	switch (name) {
-		case 'connected_event':
+		case ChatsSocketMessage.Connected:
 			return {
 				type: 'connected',
 				updatesCursor: readString(body, 'updates_cursor'),
 			};
-		case 'disconnected_event':
+		case ChatsSocketMessage.Disconnected:
 			return {
 				type: 'disconnected',
 				code: readNumber(body, 'code'),
 				status: readString(body, 'status'),
 			};
-		case 'resync_event':
+		case ChatsSocketMessage.Resync:
 			return {
 				type: 'resync',
 				cursor: readString(body, 'cursor'),
 			};
-		case 'message_event': {
+		case ChatsSocketMessage.ThreadMessage: {
 			const message = decodeMessage(body, self);
 			if (!message) break;
 			return {
 				type: 'message',
-				eventId,
 				message,
 			};
 		}
-		case 'message_edited_event':
+		case ChatsSocketMessage.MessageEdited:
 			return {
 				type: 'message_edited',
 				id: readString(body, 'id'),
@@ -64,13 +58,13 @@ function decodeEvent(
 				version: readNumber(body, 'version') ?? 0,
 				editedAt: readTime(body, 'edited_at'),
 			};
-		case 'message_deleted_event':
+		case ChatsSocketMessage.MessageDeleted:
 			return {
 				type: 'message_deleted',
 				id: readString(body, 'id'),
 				deletedAt: readTime(body, 'deleted_at'),
 			};
-		case 'message_status_event':
+		case ChatsSocketMessage.MessageStatus:
 			return {
 				type: 'message_status',
 				status: readString(body, 'status'),
@@ -78,27 +72,25 @@ function decodeEvent(
 				messageId: readString(body, 'message_id'),
 				upToSeq: readNumber(body, 'up_to_seq'),
 			};
-		case 'message_reaction_event':
+		case ChatsSocketMessage.MessageReaction:
 			return {
 				type: 'reaction',
 				messageId: readString(body, 'message_id'),
 				reactions: decodeReactions(readList(body, 'reactions')),
 			};
-		case 'member_added_event':
+		case ChatsSocketMessage.MemberAdded:
 			return {
 				type: 'member',
-				eventId,
 				threadId: readString(body, 'thread_id'),
 				change: decodeSocketMemberChange('joined', body),
 			};
-		case 'member_left_event':
+		case ChatsSocketMessage.MemberLeft:
 			return {
 				type: 'member',
-				eventId,
 				threadId: readString(body, 'thread_id'),
 				change: decodeSocketMemberChange('left', body),
 			};
-		case 'typing_event':
+		case ChatsSocketMessage.Typing:
 			return {
 				type: 'typing',
 				from: readIdentity(contactOf(body, 'from')),
@@ -111,13 +103,4 @@ function decodeEvent(
 		name,
 		payload: body,
 	};
-}
-
-function parseJson(data: unknown): unknown {
-	if (typeof data !== 'string') return undefined;
-	try {
-		return JSON.parse(data);
-	} catch {
-		return undefined;
-	}
 }

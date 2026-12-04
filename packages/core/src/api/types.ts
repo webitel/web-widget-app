@@ -1,5 +1,6 @@
 import type { Session } from '../session/types';
-import type { HttpClient, Socket } from '../transport/types';
+import type { Sdk } from '../transport/sdk';
+import type { HttpClient } from '../transport/types';
 import type { Variables } from '../types/client';
 import type {
 	Message,
@@ -44,7 +45,7 @@ export interface AuthEndpoints {
 
 export interface ApiOptions {
 	http: HttpClient;
-	socket: Socket;
+	sdk: Sdk;
 	session: Session;
 	clientId: string;
 }
@@ -102,7 +103,6 @@ export interface MessageEndpoints {
 	revisions(id: string): Promise<MessageRevision[]>;
 	react(id: string, emoji: string): Promise<void>;
 	press(id: string, button: ButtonPress): Promise<void>;
-	ack(eventId: string): void;
 }
 
 export interface ReadState {

@@ -7,57 +7,82 @@ import {
 	readString,
 	readTime,
 } from '../wire/read';
-import type { ApiOptions, MessageEndpoints, OutgoingContent } from './types';
+import type { ApiOptions, MessageEndpoints, SendRequest } from './types';
 
 export function createMessagesApi({
-	http,
-	socket,
+	sdk,
 	session,
 }: ApiOptions): MessageEndpoints {
+	const send = async ({
+		content,
+		sendId,
+		threadId,
+		replyToId,
+		variables,
+	}: SendRequest): Promise<unknown> => {
+		const common = {
+			sendId,
+			...(threadId && {
+				to: {
+					threadId,
+				},
+			}),
+			...(replyToId && {
+				replyToMessageId: replyToId,
+			}),
+		};
+		switch (content.type) {
+			case 'text':
+				return sdk.messages.sendTextMessage({
+					...common,
+					body: content.text,
+					...(!threadId && {
+						variables,
+					}),
+				});
+			case 'location':
+				return sdk.messages.sendLocationMessage({
+					...common,
+					to: requireThread(threadId),
+					...withoutUndefined(content.location),
+				});
+			case 'contact':
+				return sdk.messages.sendContactMessage({
+					...common,
+					to: requireThread(threadId),
+					...withoutUndefined({
+						name: content.contact.name,
+						phoneNumber: content.contact.phone,
+						email: content.contact.email,
+					}),
+				});
+		}
+	};
+
 	return {
 		async page(threadId, size, before) {
-			const response = await http.request({
-				path: `v1/${threadId}/messages`,
-				query: {
-					size,
-					'cursor.id': before,
-				},
+			const response = await sdk.messages.fetchMessageHistory(threadId, {
+				size,
+				...(before && {
+					cursorId: before,
+				}),
 			});
 			return {
-				messages: decodeMessages(readList(response, 'items'), session.self),
+				messages: decodeMessages(response.items, session.self),
 				olderCursor: readString(field(response, 'next_cursor'), 'id'),
-				updatesCursor: readString(response, 'updates_cursor'),
+				updatesCursor: response.updatesCursor,
 			};
 		},
-		async send({ content, sendId, threadId, replyToId, variables }) {
-			const response = await http.request({
-				method: 'POST',
-				path: `v1/messages/${content.type}`,
-				body: {
-					...encodeContent(content),
-					send_id: sendId,
-					to: threadId
-						? {
-								thread_id: threadId,
-							}
-						: undefined,
-					variables:
-						threadId || content.type !== 'text' ? undefined : variables,
-					reply_to_message_id: replyToId,
-				},
-			});
+		async send(request) {
+			const response = await send(request);
 			return {
 				id: readString(response, 'id'),
 				threadId: readString(field(response, 'to'), 'thread_id'),
 			};
 		},
 		async edit(id, text) {
-			const response = await http.request({
-				method: 'PATCH',
-				path: `v1/messages/${id}`,
-				body: {
-					body: text,
-				},
+			const response = await sdk.messages.editMessage(id, {
+				body: text,
 			});
 			return {
 				version: readNumber(response, 'version') ?? 0,
@@ -65,15 +90,9 @@ export function createMessagesApi({
 			};
 		},
 		async delete(id) {
-			const response = await http.request({
-				method: 'POST',
-				path: 'v1/messages/delete',
-				body: {
-					ids: [
-						id,
-					],
-				},
-			});
+			const response = await sdk.messages.deleteMessages([
+				id,
+			]);
 			const alreadyDeleted = readList(response, 'skipped').some(
 				(item) => readString(item, 'reason') === 'REASON_ALREADY_DELETED',
 			);
@@ -85,54 +104,41 @@ export function createMessagesApi({
 			return readTime(response, 'deleted_at');
 		},
 		async revisions(id) {
-			const response = await http.request({
-				path: `v1/messages/${id}/revisions`,
-			});
-			return readList(response, 'items').map(decodeRevision);
+			const revisions = await sdk.messages.fetchMessageRevisions(id);
+			return revisions.map(decodeRevision);
 		},
 		async react(id, emoji) {
-			await http.request({
-				method: 'POST',
-				path: `v1/messages/${id}/reaction`,
-				body: {
-					emoji,
-				},
+			await sdk.messages.setReaction(id, {
+				emoji,
 			});
 		},
 		async press(id, button) {
-			await http.request({
-				method: 'POST',
-				path: `v1/messages/interactive/${id}/callback`,
-				body: {
-					button_code: button.code,
-					callback_data: button.data,
-				},
-			});
-		},
-		ack(eventId) {
-			socket.send({
-				type: 'ack',
-				event_id: eventId,
+			await sdk.messages.sendInteractiveCallback(id, {
+				buttonCode: button.code,
+				...withoutUndefined({
+					callbackData: button.data,
+				}),
 			});
 		},
 	};
 }
 
-function encodeContent(content: OutgoingContent): Record<string, unknown> {
-	switch (content.type) {
-		case 'text':
-			return {
-				body: content.text,
-			};
-		case 'location':
-			return {
-				...content.location,
-			};
-		case 'contact':
-			return {
-				name: content.contact.name,
-				phone_number: content.contact.phone,
-				email: content.contact.email,
-			};
+type Defined<T> = {
+	[K in keyof T]?: Exclude<T[K], undefined>;
+};
+
+function withoutUndefined<T extends object>(source: T): Defined<T> {
+	return Object.fromEntries(
+		Object.entries(source).filter(([, value]) => value !== undefined),
+	) as Defined<T>;
+}
+
+// chat-web-sdk sends only a text message without a thread: the backend starts one from it.
+function requireThread(threadId: string | undefined) {
+	if (!threadId) {
+		throw new WidgetError('bad_request', 'Start the chat with a text message');
 	}
+	return {
+		threadId,
+	};
 }

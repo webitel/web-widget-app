@@ -5,7 +5,7 @@ import { decodeReadStates } from './read-states';
 import type { ApiOptions, ThreadUpdates, UpdateEndpoints } from './types';
 
 export function createUpdatesApi({
-	http,
+	sdk,
 	session,
 }: ApiOptions): UpdateEndpoints {
 	const decodeThread = (thread: unknown): ThreadUpdates => ({
@@ -28,13 +28,7 @@ export function createUpdatesApi({
 
 	return {
 		async get(cursor) {
-			const response = await http.request({
-				method: 'POST',
-				path: 'v1/updates',
-				body: {
-					cursor,
-				},
-			});
+			const response = await sdk.updates.fetchUpdates(cursor);
 			return {
 				resync: readBoolean(response, 'resync'),
 				cursor: readString(response, 'cursor'),

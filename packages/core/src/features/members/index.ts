@@ -5,8 +5,8 @@ import type { FeatureContext } from '../types';
 import { createMemberMessage } from './message';
 
 export function subscribeMemberEvents(ctx: FeatureContext): void {
-	ctx.events.on('member', ({ eventId, threadId, change }) => {
-		addMemberChange(ctx, threadId, change, eventId);
+	ctx.events.on('member', ({ threadId, change }) => {
+		addMemberChange(ctx, threadId, change);
 	});
 }
 

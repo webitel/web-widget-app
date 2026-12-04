@@ -34,5 +34,8 @@
 	"author": "webitel",
 	"publishConfig": {
 		"access": "public"
+	},
+	"dependencies": {
+		"@webitel/chat-web-sdk": "^0.0.24"
 	}
 }

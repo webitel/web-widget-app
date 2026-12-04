@@ -1,61 +1,37 @@
-import { readList, readString } from '../wire/read';
 import { decodeReadStates } from './read-states';
 import type { ApiOptions, ThreadEndpoints } from './types';
 
 export function createThreadsApi({
-	http,
-	socket,
+	sdk,
 	session,
 }: ApiOptions): ThreadEndpoints {
 	return {
 		async latest() {
-			const response = await http.request({
-				path: 'v1/threads',
-				query: {
-					size: 1,
-				},
+			const response = await sdk.threads.fetchThreads({
+				size: 1,
 			});
-			const thread = readList(response, 'items')[0];
+			const thread = response.items?.[0];
 			return {
-				threadId: readString(thread, 'id'),
-				updatesCursor: readString(response, 'updates_cursor'),
+				threadId: thread?.id,
+				updatesCursor: response.updatesCursor,
 				readStates: decodeReadStates(thread, session.self),
 			};
 		},
 		async markRead(threadId, seq) {
-			const sent = socket.send({
-				type: 'read',
-				thread_id: threadId,
-				seq,
-			});
-			if (sent) return;
-
-			await http.request({
-				method: 'POST',
-				path: `v1/threads/${threadId}/read`,
-				body: {
-					up_to_seq: String(seq),
-				},
+			await sdk.messages.markRead(threadId, {
+				upToSeq: String(seq),
 			});
 		},
 		async setVariables(threadId, variables) {
-			await http.request({
-				method: 'POST',
-				path: `v1/threads/${threadId}/variables`,
-				body: {
-					variables: Object.entries(variables).map(([key, value]) => ({
-						key,
-						value,
-					})),
-				},
+			await sdk.threads.setVariables(threadId, {
+				variables: Object.entries(variables).map(([key, value]) => ({
+					key,
+					value,
+				})),
 			});
 		},
 		async typing(threadId) {
-			await http.request({
-				method: 'POST',
-				path: `v1/threads/${threadId}/typing`,
-				body: {},
-			});
+			await sdk.messages.sendTyping(threadId);
 		},
 	};
 }

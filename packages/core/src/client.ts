@@ -21,6 +21,7 @@ import { createStore } from './store/create-store';
 import { createSync } from './sync';
 import { createCursor } from './sync/cursor';
 import { createHttpClient } from './transport/http';
+import { createSdk } from './transport/sdk';
 import { createSocket } from './transport/socket';
 import type {
 	ClientEvents,
@@ -60,11 +61,20 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		onRefresh: () => socket.restart(),
 	});
 
+	const sdk = createSdk({
+		baseUrl: options.baseUrl,
+		clientId: options.channelId,
+		deviceId: () => getDeviceId(storage),
+		token: tokens,
+	});
+
 	const socket = createSocket({
 		baseUrl: options.baseUrl,
 		url: options.socketUrl,
 		token: tokens,
-		decode: (data) => decodeServerEnvelope(data, session.self),
+		serviceConfig: sdk.config,
+		decode: (name, payload) =>
+			decodeServerEnvelope(name, payload, session.self),
 		onEnvelope({ updatesCursor, event }) {
 			cursor.save(updatesCursor);
 			events.emit(event.type, event);
@@ -89,7 +99,7 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 				captcha: options.captcha,
 			}),
 		}),
-		socket,
+		sdk,
 		session,
 		clientId: options.channelId,
 	});

@@ -24,10 +24,11 @@ import {
 } from './read';
 import type { Identity } from './types';
 
+// In the backend's order: REST sends the type as its 1-based number.
 const knownTypes: MessageType[] = [
 	'text',
-	'image',
 	'document',
+	'image',
 	'system',
 	'interactive',
 	'location',
@@ -146,7 +147,9 @@ function decodeContact(source: unknown): MessageContact | undefined {
 
 function decodeType(source: unknown): MessageType {
 	const value = field(source, 'type');
-	const known = knownTypes.find((type) => type === value);
+	const known = knownTypes.find(
+		(type, index) => type === value || index + 1 === value,
+	);
 	if (known) return known;
 
 	if (field(source, 'system')) return 'system';

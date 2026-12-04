@@ -7,12 +7,11 @@ import {
 import type { FeatureContext } from '../types';
 
 export function subscribeMessageEvents(ctx: FeatureContext): void {
-	const { api, store } = ctx;
+	const { store } = ctx;
 
-	ctx.events.on('message', ({ eventId, message }) => {
+	ctx.events.on('message', ({ message }) => {
 		store.setState(withThread(message.threadId));
 		store.setState(withMessages((list) => upsertMessage(list, message)));
-		if (message.author !== 'client' && eventId) api.messages.ack(eventId);
 		ctx.emitter.emit('message', message);
 	});
 

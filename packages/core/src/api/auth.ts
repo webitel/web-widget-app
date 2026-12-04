@@ -3,7 +3,11 @@ import { readIdentity } from '../wire/identity';
 import { field, readNumber, readString } from '../wire/read';
 import type { ApiOptions, AuthEndpoints, TokenGrant } from './types';
 
-export function createAuthApi({ http, clientId }: ApiOptions): AuthEndpoints {
+export function createAuthApi({
+	http,
+	sdk,
+	clientId,
+}: ApiOptions): AuthEndpoints {
 	return {
 		async token(grant) {
 			const response = await http.request({
@@ -30,10 +34,8 @@ export function createAuthApi({ http, clientId }: ApiOptions): AuthEndpoints {
 			};
 		},
 		async me() {
-			const response = await http.request({
-				path: 'v1/auth/token',
-			});
-			return readIdentity(field(response, 'contact'));
+			const account = await sdk.account.getAccount();
+			return readIdentity(account.contact);
 		},
 	};
 }

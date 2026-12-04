@@ -16,7 +16,6 @@ export type ServerEvent =
 	  }
 	| {
 			type: 'message';
-			eventId: string | undefined;
 			message: Message;
 	  }
 	| {
@@ -45,7 +44,6 @@ export type ServerEvent =
 	  }
 	| {
 			type: 'member';
-			eventId: string | undefined;
 			threadId: string | undefined;
 			change: MemberChange;
 	  }

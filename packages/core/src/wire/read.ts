@@ -1,7 +1,11 @@
+// Keys are snake_case on the wire and camelCase in chat-web-sdk models.
 export function field(source: unknown, key: string): unknown {
-	return typeof source === 'object' && source !== null
-		? Reflect.get(source, key)
-		: undefined;
+	if (typeof source !== 'object' || source === null) return undefined;
+	return Reflect.get(source, key) ?? Reflect.get(source, toCamelCase(key));
+}
+
+function toCamelCase(key: string): string {
+	return key.replace(/_([a-z0-9])/g, (_, char: string) => char.toUpperCase());
 }
 
 export function readString(source: unknown, key: string): string | undefined {

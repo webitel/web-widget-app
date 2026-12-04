@@ -1,7 +1,8 @@
+import type { ServiceConfig } from '@webitel/chat-web-sdk';
 import type { WidgetError } from '../shared/errors';
 import type { CaptchaOptions } from '../types/auth';
 import type { ConnectionState } from '../types/client';
-import type { ServerEnvelope, ServerEvent } from '../wire/types';
+import type { ServerEnvelope } from '../wire/types';
 
 export interface TokenProvider {
 	getToken(): Promise<string>;
@@ -12,7 +13,8 @@ export interface SocketOptions {
 	baseUrl: string;
 	url?: string | undefined;
 	token: TokenProvider;
-	decode: (data: unknown) => ServerEnvelope;
+	serviceConfig: ServiceConfig;
+	decode: (name: string, payload: unknown) => ServerEnvelope;
 	onEnvelope: (envelope: ServerEnvelope) => void;
 	onStateChange: (state: ConnectionState) => void;
 	onError: (error: WidgetError) => void;
@@ -22,15 +24,7 @@ export interface Socket {
 	connect(): Promise<void>;
 	disconnect(): void;
 	restart(): void;
-	send(command: object): boolean;
 }
-
-export type DisconnectEvent = Extract<
-	ServerEvent,
-	{
-		type: 'disconnected';
-	}
->;
 
 export interface UploadProgress {
 	loaded: number;
