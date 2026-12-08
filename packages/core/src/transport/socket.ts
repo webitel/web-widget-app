@@ -5,6 +5,7 @@ import {
 	createSocketConfig,
 } from '@webitel/chat-web-sdk';
 import { WidgetError } from '../shared/errors';
+import { WidgetErrorCode } from '../shared/types';
 import type { ConnectionState } from '../types/client';
 import type { Socket, SocketOptions } from './types';
 
@@ -86,9 +87,12 @@ export function createSocket(options: SocketOptions): Socket {
 			}
 			const error =
 				authFailures > 1
-					? new WidgetError('auth', 'Socket authorization failed')
+					? new WidgetError(WidgetErrorCode.Auth, 'Socket authorization failed')
 					: event.status === DisconnectStatus.Evicted
-						? new WidgetError('server', 'Socket connection was evicted')
+						? new WidgetError(
+								WidgetErrorCode.Server,
+								'Socket connection was evicted',
+							)
 						: undefined;
 			if (error && !stop(error)) options.onError(error);
 		}
@@ -124,7 +128,7 @@ export function createSocket(options: SocketOptions): Socket {
 			return waiting;
 		},
 		disconnect() {
-			stop(new WidgetError('network', 'Socket disconnected'));
+			stop(new WidgetError(WidgetErrorCode.Network, 'Socket disconnected'));
 		},
 		restart() {
 			if (!active) return;

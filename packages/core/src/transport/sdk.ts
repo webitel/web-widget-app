@@ -8,6 +8,7 @@ import {
 	type ServiceConfig,
 } from '@webitel/chat-web-sdk';
 import { statusError, WidgetError } from '../shared/errors';
+import { WidgetErrorCode } from '../shared/types';
 import type { TokenProvider } from './types';
 
 export interface SdkOptions {
@@ -53,11 +54,11 @@ export function createSdk(options: SdkOptions): Sdk {
 			return axios(request);
 		}
 		if (status === undefined) {
-			throw new WidgetError('network', 'Network request failed', {
+			throw new WidgetError(WidgetErrorCode.Network, 'Network request failed', {
 				cause: error,
 			});
 		}
-		throw statusError(status, error.response?.data, 'unknown');
+		throw statusError(status, error.response?.data, WidgetErrorCode.Unknown);
 	});
 
 	return {

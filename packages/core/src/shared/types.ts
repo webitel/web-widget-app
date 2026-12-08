@@ -5,19 +5,23 @@ export interface Emitter<Events extends Record<string, unknown>> {
 	emit<K extends keyof Events>(event: K, payload: Events[K]): void;
 }
 
+export const WidgetErrorCode = {
+	Network: 'network',
+	Auth: 'auth',
+	Captcha: 'captcha',
+	BadRequest: 'badRequest',
+	Forbidden: 'forbidden',
+	NotFound: 'notFound',
+	ForbiddenFile: 'forbiddenFile',
+	FileTooLarge: 'fileTooLarge',
+	UploadFailed: 'uploadFailed',
+	RateLimited: 'rateLimited',
+	Server: 'server',
+	Unknown: 'unknown',
+} as const;
+
 export type WidgetErrorCode =
-	| 'network'
-	| 'auth'
-	| 'captcha'
-	| 'bad_request'
-	| 'forbidden'
-	| 'not_found'
-	| 'forbidden_file'
-	| 'file_too_large'
-	| 'upload_failed'
-	| 'rate_limited'
-	| 'server'
-	| 'unknown';
+	(typeof WidgetErrorCode)[keyof typeof WidgetErrorCode];
 
 export interface WidgetErrorOptions {
 	status?: number;

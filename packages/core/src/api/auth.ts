@@ -1,4 +1,5 @@
 import { WidgetError } from '../shared/errors';
+import { WidgetErrorCode } from '../shared/types';
 import { readIdentity } from '../wire/identity';
 import { field, readNumber, readString } from '../wire/read';
 import type { ApiOptions, AuthEndpoints, TokenGrant } from './types';
@@ -23,9 +24,13 @@ export function createAuthApi({
 			const token = field(response, 'token');
 			const accessToken = readString(token, 'access_token');
 			if (!accessToken) {
-				throw new WidgetError('auth', 'Token response has no access token', {
-					details: response,
-				});
+				throw new WidgetError(
+					WidgetErrorCode.Auth,
+					'Token response has no access token',
+					{
+						details: response,
+					},
+				);
 			}
 			return {
 				accessToken,

@@ -1,4 +1,5 @@
 import { WidgetError } from '../shared/errors';
+import { WidgetErrorCode } from '../shared/types';
 import { decodeMessages, decodeRevision } from '../wire/message';
 import {
 	field,
@@ -97,9 +98,13 @@ export function createMessagesApi({
 				(item) => readString(item, 'reason') === 'REASON_ALREADY_DELETED',
 			);
 			if (!alreadyDeleted && !readList(response, 'deleted_ids').includes(id)) {
-				throw new WidgetError('unknown', 'Message was not deleted', {
-					details: readList(response, 'skipped'),
-				});
+				throw new WidgetError(
+					WidgetErrorCode.Unknown,
+					'Message was not deleted',
+					{
+						details: readList(response, 'skipped'),
+					},
+				);
 			}
 			return readTime(response, 'deleted_at');
 		},
@@ -136,7 +141,10 @@ function withoutUndefined<T extends object>(source: T): Defined<T> {
 // chat-web-sdk sends only a text message without a thread: the backend starts one from it.
 function requireThread(threadId: string | undefined) {
 	if (!threadId) {
-		throw new WidgetError('bad_request', 'Start the chat with a text message');
+		throw new WidgetError(
+			WidgetErrorCode.BadRequest,
+			'Start the chat with a text message',
+		);
 	}
 	return {
 		threadId,

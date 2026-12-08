@@ -1,4 +1,5 @@
 import { WidgetError } from '../../shared/errors';
+import { WidgetErrorCode } from '../../shared/types';
 import { withMessages } from '../../store/chat';
 import { findMessage, updateMessage } from '../../store/messages';
 import type { InteractiveApi } from '../../types/client';
@@ -16,7 +17,10 @@ export function createInteractiveFeature({
 				message?.buttons &&
 				allButtons(message.buttons).find(({ id }) => id === buttonId);
 			if (button?.action.type !== 'callback') {
-				throw new WidgetError('bad_request', 'Button has no callback');
+				throw new WidgetError(
+					WidgetErrorCode.BadRequest,
+					'Button has no callback',
+				);
 			}
 
 			await api.messages.press(messageId, {
