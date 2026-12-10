@@ -1,10 +1,23 @@
+import { existsSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import vue from '@vitejs/plugin-vue';
+import { searchForWorkspaceRoot } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { shadowAliases } from './build/shadow-aliases.ts';
 import { stripUiSdkFonts } from './build/strip-ui-sdk-fonts.ts';
 import { widgetFonts } from './build/widget-fonts.ts';
 import { widgetIcons } from './build/widget-icons.ts';
+
+// [Claude] Real folders of the @webitel packages the widget compiles from source. When they are `npm link`ed, they live outside this repo and Vite's dev server and Vitest would refuse to read them.
+const webitelPackageDirs = [
+	'@webitel/ui-sdk',
+	'@webitel/styleguide',
+]
+	.map((name) =>
+		fileURLToPath(new URL(`../../node_modules/${name}`, import.meta.url)),
+	)
+	.filter((path) => existsSync(path))
+	.map((path) => realpathSync(path));
 
 // [Claude] Two builds of the same sources. The default one is the npm package: core stays external, the site's bundler resolves it. `--mode script` is the single file for sites (dist/script/webitel-widget.js): core included, loaded with one <script type="module"> tag. It stays an ES module, not IIFE, so the chat window can still be split into a chunk that loads on first open.
 export default defineConfig(({ mode }) => {
@@ -35,6 +48,14 @@ export default defineConfig(({ mode }) => {
 				'@primeuix/styled',
 				'@primeuix/utils',
 			],
+		},
+		server: {
+			fs: {
+				allow: [
+					searchForWorkspaceRoot(process.cwd()),
+					...webitelPackageDirs,
+				],
+			},
 		},
 		// [Claude] Vue is bundled into both builds, and library mode leaves `process.env.NODE_ENV` as is, which would throw in the browser.
 		define: {
@@ -69,6 +90,18 @@ export default defineConfig(({ mode }) => {
 		test: {
 			name: 'ui',
 			environment: 'happy-dom',
+			// [Claude] ui-sdk and the styleguide ship TypeScript and .vue sources, and PrimeVue is swapped through aliases (build/shadow-aliases.ts): all of them have to go through Vite instead of being loaded as plain node_modules.
+			server: {
+				deps: {
+					inline: [
+						/@webitel\/ui-sdk/,
+						/@webitel\/styleguide/,
+						/primevue/,
+						/@primevue/,
+						/@primeuix/,
+					],
+				},
+			},
 			alias: {
 				'@webitel/web-widget-core': fileURLToPath(
 					new URL('../core/src/index.ts', import.meta.url),
