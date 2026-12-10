@@ -14,3 +14,4 @@ decision changes, mark the old one as superseded instead of rewriting it.
 | [0006](0006-bundle-size-budgets.md) | Size budgets: 350 KB gzip on page load, 150 KB on first open, enforced by the build |
 | [0007](0007-fonts-as-separate-files-next-to-the-script.md) | Fonts as separate woff2 files next to the script, or the `fonts.css` entry for npm |
 | [0008](0008-core-client-state-as-vue-refs.md) | Core's client state mirrored as shallow refs through one provided composable |
+| [0009](0009-public-api.md) | `init()` takes core's client options; `<webitel-chat>` exposes open/close/toggle and DOM events |
