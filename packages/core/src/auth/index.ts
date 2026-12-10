@@ -1,7 +1,7 @@
 import type { IdentityClaims, IssuedToken } from '../api/types';
+import { readNumber, readString } from '../shared/read';
 import type { IdentityAuth, WidgetUser } from '../types/auth';
 import type { KeyValueStorage } from '../types/storage';
-import { readNumber, readString } from '../wire/read';
 import type { StoredToken, TokenSource, TokenSourceOptions } from './types';
 
 const TOKEN_KEY = 'token';

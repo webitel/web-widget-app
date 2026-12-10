@@ -3,7 +3,7 @@ import type { TypingApi } from '../../types/client';
 import type { FeatureContext } from '../types';
 
 export function createTypingFeature(ctx: FeatureContext): TypingApi {
-	const { api, store, socket } = ctx;
+	const { sdk, store, socket } = ctx;
 	const threadId = () => store.getSnapshot().threadId;
 
 	const typing = createThreadTyping({
@@ -13,10 +13,10 @@ export function createTypingFeature(ctx: FeatureContext): TypingApi {
 			},
 			async sendTyping(params = {}) {
 				const id = threadId();
-				if (id) await api.threads.typing(id, params);
+				if (id) await sdk.messages.sendTyping(id, params);
 			},
 		},
-		socket,
+		socket: socket.client,
 	});
 
 	typing.subscribe(() => {
@@ -29,8 +29,8 @@ export function createTypingFeature(ctx: FeatureContext): TypingApi {
 		);
 	});
 
-	ctx.events.on('message', ({ message }) => {
-		if (message.author === 'client') typing.stopTyping();
+	ctx.emitter.on('message', ({ author }) => {
+		if (author === 'self') typing.stopTyping();
 	});
 
 	return {

@@ -3,8 +3,6 @@ import {
 	createMessagesService,
 	createServiceConfig,
 	createThreadsService,
-	createUpdatesService,
-	type IUpdatesService,
 	type ServiceConfig,
 } from '@webitel/chat-web-sdk';
 import { statusError, WidgetError } from '../shared/errors';
@@ -23,7 +21,6 @@ export interface Sdk {
 	account: ReturnType<typeof createAccountService>;
 	messages: ReturnType<typeof createMessagesService>;
 	threads: ReturnType<typeof createThreadsService>;
-	updates: IUpdatesService;
 }
 
 interface RetriedConfig {
@@ -66,6 +63,5 @@ export function createSdk(options: SdkOptions): Sdk {
 		account: createAccountService(config),
 		messages: createMessagesService(config),
 		threads: createThreadsService(config),
-		updates: createUpdatesService(config),
 	};
 }

@@ -1,11 +1,6 @@
-import { createApi } from './api';
+import { createAuthApi } from './api/auth';
 import { createTokenSource } from './auth';
-import { createHistoryFeature } from './features/history';
-import { createInteractiveFeature } from './features/interactive';
-import { subscribeMemberEvents } from './features/members';
-import { createMessagesFeature } from './features/messages';
-import { createReactionsFeature } from './features/reactions';
-import { createReceiptsFeature } from './features/receipts';
+import { createChatFeature } from './features/chat';
 import type { FeatureContext } from './features/types';
 import { createTypingFeature } from './features/typing';
 import { createVariablesFeature } from './features/variables';
@@ -18,8 +13,6 @@ import { createTabChannel } from './shared/tab-channel';
 import { createTabLock } from './shared/tab-lock';
 import { initialChatState } from './store/chat';
 import { createStore } from './store/create-store';
-import { createSync } from './sync';
-import { createCursor } from './sync/cursor';
 import { createHttpClient } from './transport/http';
 import { createSdk } from './transport/sdk';
 import { createSocket } from './transport/socket';
@@ -29,21 +22,16 @@ import type {
 	ConnectionState,
 	WebWidgetClient,
 } from './types/client';
-import { decodeServerEnvelope } from './wire/events';
-import type { ServerEvents } from './wire/types';
 
 export function createClient(options: ClientOptions): WebWidgetClient {
 	const emitter = createEmitter<ClientEvents>();
-	const events = createEmitter<ServerEvents>();
 	const tabScope = `webitel-widget:${options.channelId}`;
 	const storage =
 		options.storage ??
 		createStorage({
 			prefix: `${tabScope}:`,
 		});
-	const cursor = createCursor(storage);
 	const store = createStore(initialChatState);
-	const session = createSession(() => api.auth.me());
 	const tabs = createTabChannel(tabScope);
 	let connectionState: ConnectionState = 'idle';
 
@@ -53,11 +41,27 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		emitter.emit('connection', next);
 	};
 
+	const auth = createAuthApi({
+		http: createHttpClient({
+			baseUrl: options.baseUrl,
+			clientId: options.channelId,
+			deviceId: () => getDeviceId(storage),
+			token: {
+				getToken: () => tokens.getToken(),
+				invalidate: () => tokens.invalidate(),
+			},
+			...(options.captcha && {
+				captcha: options.captcha,
+			}),
+		}),
+		clientId: options.channelId,
+	});
+
 	const tokens = createTokenSource({
 		auth: options.auth,
 		storage,
 		lock: createTabLock(`${tabScope}:token`),
-		issue: (grant) => api.auth.token(grant),
+		issue: (grant) => auth.token(grant),
 		onRefresh: () => socket.restart(),
 	});
 
@@ -68,68 +72,42 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		token: tokens,
 	});
 
+	const session = createSession(
+		async () => (await sdk.account.getAccount()).contact,
+	);
+
 	const socket = createSocket({
 		baseUrl: options.baseUrl,
 		url: options.socketUrl,
 		token: tokens,
 		serviceConfig: sdk.config,
-		decode: (name, payload) =>
-			decodeServerEnvelope(name, payload, session.self),
-		onEnvelope({ updatesCursor, event }) {
-			cursor.save(updatesCursor);
-			events.emit(event.type, event);
-			if (event.type === 'unknown') {
-				emitter.emit('unknown', {
-					name: event.name,
-					payload: event.payload,
-				});
-			}
-		},
+		onUnknown: (name, payload) =>
+			emitter.emit('unknown', {
+				name,
+				payload,
+			}),
 		onStateChange: setConnectionState,
 		onError: (error) => emitter.emit('error', error),
 	});
 
-	const api = createApi({
-		http: createHttpClient({
-			baseUrl: options.baseUrl,
-			clientId: options.channelId,
-			deviceId: () => getDeviceId(storage),
-			token: tokens,
-			...(options.captcha && {
-				captcha: options.captcha,
-			}),
-		}),
-		sdk,
-		session,
-		clientId: options.channelId,
-	});
-
 	const ctx: FeatureContext = {
-		api,
+		sdk,
 		store,
-		events,
 		emitter,
 		report: (error) => emitter.emit('error', toWidgetError(error)),
-		cursor,
 		session,
 		socket,
 	};
 
-	const history = createHistoryFeature(ctx);
-	const sync = createSync(ctx, history);
-	const messages = createMessagesFeature(ctx);
-	const receipts = createReceiptsFeature(ctx);
+	const chat = createChatFeature(ctx);
 	const variables = createVariablesFeature(ctx);
-	const reactions = createReactionsFeature(ctx);
 	const typing = createTypingFeature(ctx);
-	const interactive = createInteractiveFeature(ctx);
-	subscribeMemberEvents(ctx);
 
 	// Storage is shared with other tabs, so it is cleared once by the tab that resets.
 	const resetLocal = () => {
 		socket.disconnect();
 		tokens.reset();
-		sync.reset();
+		chat.reset();
 		session.reset();
 		store.setState(() => initialChatState);
 		setConnectionState('idle');
@@ -141,18 +119,19 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		get connectionState() {
 			return connectionState;
 		},
-		messages: {
-			...messages,
-			loadOlder: history.loadOlder,
-			markRead: receipts.markRead,
-		},
+		messages: chat.messages,
 		variables,
-		reactions,
+		reactions: {
+			set: chat.react,
+			clear: (messageId) => chat.react(messageId, ''),
+		},
 		typing,
-		interactive,
+		interactive: {
+			press: chat.press,
+		},
 		async connect() {
 			await socket.connect();
-			await sync.load();
+			await chat.load();
 		},
 		disconnect() {
 			socket.disconnect();

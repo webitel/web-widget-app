@@ -157,7 +157,7 @@ let threadExists = false;
 let seq = 0;
 let cursor = 0;
 
-const im = ws.link(`${MOCK_BASE_URL.replace(/^http/, 'ws')}/ws/im`);
+const im = ws.link(`${MOCK_BASE_URL.replace(/^http/, 'ws')}/im/ws`);
 
 const envelope = (payload: object) =>
 	JSON.stringify({

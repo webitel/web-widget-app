@@ -2,7 +2,6 @@ import type { IChatsSocketClient, ServiceConfig } from '@webitel/chat-web-sdk';
 import type { WidgetError } from '../shared/errors';
 import type { CaptchaOptions } from '../types/auth';
 import type { ConnectionState } from '../types/client';
-import type { ServerEnvelope } from '../wire/types';
 
 export interface TokenProvider {
 	getToken(): Promise<string>;
@@ -14,14 +13,13 @@ export interface SocketOptions {
 	url?: string | undefined;
 	token: TokenProvider;
 	serviceConfig: ServiceConfig;
-	decode: (name: string, payload: unknown) => ServerEnvelope;
-	onEnvelope: (envelope: ServerEnvelope) => void;
+	onUnknown: (name: string, payload: unknown) => void;
 	onStateChange: (state: ConnectionState) => void;
 	onError: (error: WidgetError) => void;
 }
 
 export interface Socket {
-	onMessage: IChatsSocketClient['onMessage'];
+	client: IChatsSocketClient;
 	connect(): Promise<void>;
 	disconnect(): void;
 	restart(): void;

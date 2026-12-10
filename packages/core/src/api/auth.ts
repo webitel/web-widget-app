@@ -1,14 +1,12 @@
 import { WidgetError } from '../shared/errors';
+import { field, readNumber, readString } from '../shared/read';
 import { WidgetErrorCode } from '../shared/types';
-import { readIdentity } from '../wire/identity';
-import { field, readNumber, readString } from '../wire/read';
-import type { ApiOptions, AuthEndpoints, TokenGrant } from './types';
+import type { AuthApiOptions, AuthEndpoints, TokenGrant } from './types';
 
 export function createAuthApi({
 	http,
-	sdk,
 	clientId,
-}: ApiOptions): AuthEndpoints {
+}: AuthApiOptions): AuthEndpoints {
 	return {
 		async token(grant) {
 			const response = await http.request({
@@ -37,10 +35,6 @@ export function createAuthApi({
 				refreshToken: readString(token, 'refresh_token'),
 				expiresIn: readNumber(token, 'expires_in'),
 			};
-		},
-		async me() {
-			const account = await sdk.account.getAccount();
-			return readIdentity(account.contact);
 		},
 	};
 }

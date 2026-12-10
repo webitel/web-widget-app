@@ -14,10 +14,31 @@ const DisconnectStatus = {
 	Evicted: 'EVICTED',
 } as const;
 
+interface DisconnectedPayload {
+	code?: number;
+	status?: string;
+}
+
+// events the core, the timeline and typing follow; the rest go out as `unknown`
+const handledEvents = new Set<string>([
+	ChatsSocketMessage.Connected,
+	ChatsSocketMessage.Disconnected,
+	ChatsSocketMessage.Resync,
+	ChatsSocketMessage.Ack,
+	ChatsSocketMessage.ThreadMessage,
+	ChatsSocketMessage.ThreadCreated,
+	ChatsSocketMessage.MessageEdited,
+	ChatsSocketMessage.MessageDeleted,
+	ChatsSocketMessage.MessageStatus,
+	ChatsSocketMessage.MessageReaction,
+	ChatsSocketMessage.InteractiveCallback,
+	ChatsSocketMessage.MemberAdded,
+	ChatsSocketMessage.MemberLeft,
+	ChatsSocketMessage.Typing,
+]);
+
 export function createSocket(options: SocketOptions): Socket {
-	const url =
-		options.url ??
-		`${options.baseUrl.replace(/\/+$/, '').replace(/^http/, 'ws')}/ws/im`;
+	const url = options.url ?? defaultSocketUrl(options.baseUrl);
 
 	const client = createChatsSocketClient({
 		socketConfig: createSocketConfig({
@@ -66,42 +87,26 @@ export function createSocket(options: SocketOptions): Socket {
 		if (active) setState('authenticating');
 	});
 
-	const receive = (name: string, payload: unknown) => {
-		const envelope = options.decode(name, payload);
-		const { event } = envelope;
+	client.onMessage(ChatsSocketMessage.Connected, () => {
+		hasConnected = true;
+		authFailures = 0;
+		setState('connected');
+		settle();
+	});
 
-		if (event.type === 'connected') {
-			hasConnected = true;
-			authFailures = 0;
-			setState('connected');
-			settle();
+	client.onMessage(ChatsSocketMessage.Disconnected, (payload) => {
+		const { code, status } = payload as DisconnectedPayload;
+		if (status === DisconnectStatus.Unauthorized || code === 401) {
+			authFailures += 1;
+			options.token.invalidate();
 		}
-
-		if (event.type === 'disconnected') {
-			if (
-				event.status === DisconnectStatus.Unauthorized ||
-				event.code === 401
-			) {
-				authFailures += 1;
-				options.token.invalidate();
-			}
-			const error =
-				authFailures > 1
-					? new WidgetError(WidgetErrorCode.Auth, 'Socket authorization failed')
-					: event.status === DisconnectStatus.Evicted
-						? new WidgetError(
-								WidgetErrorCode.Server,
-								'Socket connection was evicted',
-							)
-						: undefined;
-			if (error && !stop(error)) options.onError(error);
-		}
-
-		options.onEnvelope(envelope);
-	};
+		const error = disconnectError(status, authFailures);
+		if (error && !stop(error)) options.onError(error);
+	});
 
 	for (const name of Object.values(ChatsSocketMessage)) {
-		client.onMessage(name, (payload) => receive(name, payload));
+		if (handledEvents.has(name)) continue;
+		client.onMessage(name, (payload) => options.onUnknown(name, payload));
 	}
 
 	const open = () => {
@@ -111,7 +116,7 @@ export function createSocket(options: SocketOptions): Socket {
 	};
 
 	return {
-		onMessage: (name, callback) => client.onMessage(name, callback),
+		client,
 		connect() {
 			if (state === 'connected') return Promise.resolve();
 
@@ -131,9 +136,29 @@ export function createSocket(options: SocketOptions): Socket {
 			stop(new WidgetError(WidgetErrorCode.Network, 'Socket disconnected'));
 		},
 		restart() {
-			if (!active) return;
-			void client.disconnect();
-			open();
+			if (active) client.reconnect().catch(() => {});
 		},
 	};
+}
+
+// the IM socket is served at the host root, not under the REST path
+function defaultSocketUrl(baseUrl: string): string {
+	return `${new URL(baseUrl).origin.replace(/^http/, 'ws')}/im/ws`;
+}
+
+// a token that fails twice, or a newer connection, ends the socket; anything else is retried
+function disconnectError(
+	status: string | undefined,
+	authFailures: number,
+): WidgetError | undefined {
+	if (authFailures > 1) {
+		return new WidgetError(WidgetErrorCode.Auth, 'Socket authorization failed');
+	}
+	if (status === DisconnectStatus.Evicted) {
+		return new WidgetError(
+			WidgetErrorCode.Server,
+			'Socket connection was evicted',
+		);
+	}
+	return undefined;
 }
