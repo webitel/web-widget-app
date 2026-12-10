@@ -36,5 +36,25 @@
 				"organizeImports": "on"
 			}
 		}
-	}
+	},
+	// [Claude] Biome reads only the <script> of .vue files, so names used only in <template> look unused or type-only. Same override as in webitel-ui-sdk: https://biomejs.dev/internals/language-support/#linting-html-ish-languages
+	"overrides": [
+		{
+			"includes": [
+				"**/*.vue"
+			],
+			"linter": {
+				"rules": {
+					"style": {
+						"useConst": "off",
+						"useImportType": "off"
+					},
+					"correctness": {
+						"noUnusedVariables": "off",
+						"noUnusedImports": "off"
+					}
+				}
+			}
+		}
+	]
 }
