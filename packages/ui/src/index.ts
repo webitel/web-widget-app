@@ -2,6 +2,7 @@ import {
 	countUnread,
 	type TypingMember,
 	type WebWidgetClient,
+	WidgetError,
 	type WidgetMessage,
 } from '@webitel/web-widget-core';
 
@@ -25,7 +26,7 @@ const template = `
 	<button id="older" hidden>Load older</button>
 	<ul></ul>
 	<div id="reply" hidden></div>
-	<div id="upload" hidden></div>
+	<div id="upload" hidden><span></span> <button type="button">✕</button></div>
 	<form>
 		<input placeholder="Message" />
 		<button>Send</button>
@@ -40,6 +41,7 @@ export class WebitelChatElement extends HTMLElement {
 	#client: WebWidgetClient | null = null;
 	#cleanup: Array<() => void> = [];
 	#replyTo: WidgetMessage | undefined;
+	#uploading: AbortController | undefined;
 
 	set client(client: WebWidgetClient | null) {
 		this.#unbind();
@@ -90,6 +92,9 @@ export class WebitelChatElement extends HTMLElement {
 					]);
 				file.value = '';
 			});
+			root
+				.querySelector('#upload button')
+				?.addEventListener('click', () => this.#uploading?.abort());
 			root.querySelector('#reply')?.addEventListener('click', () => {
 				this.#replyTo = undefined;
 				this.#render();
@@ -120,72 +125,69 @@ export class WebitelChatElement extends HTMLElement {
 		input.value = '';
 	}
 
-	// files go up first, with progress and cancel in the tray, then one message
+	// The files are uploaded first, with progress and a cancel button in the
+	// tray above the input. Then they are sent as one message.
 	async #sendFiles(files: File[]) {
 		const client = this.#client;
-		const tray = this.shadowRoot?.querySelector<HTMLElement>('#upload');
-		if (!client || !tray) return;
+		if (!client) return;
+
 		const controller = new AbortController();
-		const progress = new Map(
-			files.map((file) => [
-				file,
-				0,
-			]),
-		);
-		const show = (text: string) => {
-			tray.hidden = false;
-			tray.textContent = text;
-			const cancel = document.createElement('button');
-			cancel.textContent = '✕';
-			cancel.addEventListener('click', () => controller.abort());
-			tray.append(' ', cancel);
-		};
-		const showProgress = () =>
-			show(
-				[
-					...progress,
-				]
-					.map(([file, percent]) => `${file.name} ${percent}%`)
-					.join(', '),
+		this.#uploading = controller;
+		const percents = files.map(() => 0);
+		const showProgress = () => {
+			const lines = files.map(
+				(file, index) => `${file.name} ${percents[index]}%`,
 			);
+			this.#showTray(lines.join(', '));
+		};
 		showProgress();
+
 		try {
 			const uploaded = await Promise.all(
-				files.map((file) =>
+				files.map((file, index) =>
 					client.files.upload(file, {
 						signal: controller.signal,
 						onProgress: ({ loaded, total }) => {
-							progress.set(
-								file,
-								total ? Math.round((loaded / total) * 100) : 0,
-							);
+							percents[index] = total ? Math.round((loaded / total) * 100) : 0;
 							showProgress();
 						},
 					}),
 				),
 			);
-			tray.hidden = true;
-			const images = files.every(({ type }) => type.startsWith('image/'));
+			this.#hideTray();
+
+			const allImages = files.every((file) => file.type.startsWith('image/'));
 			await client.messages.send({
 				attachments: {
-					type: images ? 'images' : 'documents',
+					type: allImages ? 'images' : 'documents',
 					uploaded,
 				},
 				...this.#takeReply(),
 			});
 		} catch (error) {
-			if (controller.signal.aborted) tray.hidden = true;
-			else
-				show(
-					`Upload failed: ${
-						(
-							error as {
-								code?: string;
-							}
-						).code ?? error
-					}`,
-				);
+			if (controller.signal.aborted) {
+				this.#hideTray();
+			} else if (error instanceof WidgetError) {
+				this.#showTray(`Upload failed: ${error.code}`);
+			} else {
+				this.#showTray('Upload failed');
+			}
+		} finally {
+			this.#uploading = undefined;
 		}
+	}
+
+	#showTray(text: string) {
+		const tray = this.shadowRoot?.querySelector<HTMLElement>('#upload');
+		const label = tray?.querySelector('span');
+		if (!tray || !label) return;
+		label.textContent = text;
+		tray.hidden = false;
+	}
+
+	#hideTray() {
+		const tray = this.shadowRoot?.querySelector<HTMLElement>('#upload');
+		if (tray) tray.hidden = true;
 	}
 
 	#sendLocation() {
@@ -401,30 +403,60 @@ function describeSystem({ memberChange, body }: WidgetMessage): string {
 	}
 }
 
+// The demo shows every message as one line of text.
 function describe(message: WidgetMessage): string {
-	const { location, contact } = message;
-	if (location) {
-		return `📍 ${location.name ?? `${location.latitude}, ${location.longitude}`}`;
+	if (message.location) {
+		return describeLocation(message.location);
 	}
-	if (contact) {
-		return `👤 ${[
-			contact.name,
-			contact.phone,
-			contact.email,
-		]
-			.filter(Boolean)
-			.join(' · ')}`;
+	if (message.contact) {
+		return describeContact(message.contact);
 	}
-	// images are stored as documents; a sending image is shown from images
-	const files = (message.documents ?? message.images ?? []).map(
-		({ name }) => `📎 ${name ?? 'file'}`,
-	);
-	return [
-		message.body,
-		...files,
-	]
-		.filter(Boolean)
-		.join(' ');
+
+	const parts: string[] = [];
+	if (message.body) {
+		parts.push(message.body);
+	}
+	for (const file of filesOf(message)) {
+		parts.push(`📎 ${file.name ?? 'file'}`);
+	}
+	return parts.join(' ');
+}
+
+function describeLocation(
+	location: NonNullable<WidgetMessage['location']>,
+): string {
+	if (location.name) {
+		return `📍 ${location.name}`;
+	}
+	return `📍 ${location.latitude}, ${location.longitude}`;
+}
+
+function describeContact(
+	contact: NonNullable<WidgetMessage['contact']>,
+): string {
+	const details: string[] = [];
+	if (contact.name) details.push(contact.name);
+	if (contact.phone) details.push(contact.phone);
+	if (contact.email) details.push(contact.email);
+	return `👤 ${details.join(' · ')}`;
+}
+
+// Images are sent and stored as documents. Only a message that is still being
+// sent has its images in `images`, so `documents` is read first.
+function filesOf(message: WidgetMessage): Array<{
+	name?: string | undefined;
+}> {
+	if (message.documents?.length) {
+		return [
+			...message.documents,
+		];
+	}
+	if (message.images?.length) {
+		return [
+			...message.images,
+		];
+	}
+	return [];
 }
 
 export function defineWebitelChat(tagName: string = WEBITEL_CHAT_TAG): void {

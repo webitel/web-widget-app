@@ -121,26 +121,37 @@ export function createChatFeature(
 		);
 	};
 
-	// files go up through the core's own upload and are sent by their ids
-	const uploadFiles = async (
+	// Files given to send are uploaded here first, and the message is sent
+	// with the uploaded files instead.
+	async function uploadAttachedFiles(
 		params: MessageSendParams,
-	): Promise<MessageSendParams> => {
+	): Promise<MessageSendParams> {
 		const attachments = params.attachments;
-		if (!attachments?.files) return params;
-		const list =
-			attachments.files instanceof File
-				? [
-						attachments.files,
-					]
-				: attachments.files;
+		if (!attachments?.files) {
+			return params;
+		}
+
+		let fileList: readonly File[];
+		if (attachments.files instanceof File) {
+			fileList = [
+				attachments.files,
+			];
+		} else {
+			fileList = attachments.files;
+		}
+
+		const uploaded = await Promise.all(
+			fileList.map((file) => files.upload(file)),
+		);
+
 		return {
 			...params,
 			attachments: {
 				type: attachments.type,
-				uploaded: await Promise.all(list.map((file) => files.upload(file))),
+				uploaded,
 			},
 		};
-	};
+	}
 
 	socket.client.onMessage(ChatsSocketMessage.ThreadMessage, (payload) => {
 		const message = payload as ISocketMessage;
@@ -168,7 +179,10 @@ export function createChatFeature(
 				if (!body && !params.attachments) return;
 				// later messages wait for the thread the first one starts
 				if (starting) await starting.catch(() => {});
-				if (timeline) return timeline.send(await uploadFiles(params));
+				if (timeline) {
+					const ready = await uploadAttachedFiles(params);
+					return timeline.send(ready);
+				}
 				if (!body || params.attachments) requireTimeline();
 				starting = sendFirst(pendingMessage(body ?? '')).finally(() => {
 					starting = undefined;

@@ -21,16 +21,25 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
 	const tokenHeader = options.tokenHeader ?? 'X-Webitel-Access';
 	const captchaHeader = options.captcha?.header ?? 'X-Webitel-Captcha';
 
+	// `path` is either relative to baseUrl or a full URL (the media endpoint
+	// is not under baseUrl)
 	const buildUrl = (path: string, query: Query = {}) => {
+		let url: string;
+		if (path.startsWith('http://') || path.startsWith('https://')) {
+			url = path;
+		} else {
+			url = `${baseUrl}/${path.replace(/^\/+/, '')}`;
+		}
+
 		const search = new URLSearchParams();
 		for (const [key, value] of Object.entries(query)) {
 			if (value !== undefined) search.set(key, String(value));
 		}
-		const qs = search.toString();
-		const url = /^https?:\/\//.test(path)
-			? path
-			: `${baseUrl}/${path.replace(/^\/+/, '')}`;
-		return `${url}${qs ? `?${qs}` : ''}`;
+		const queryString = search.toString();
+		if (queryString) {
+			url += `?${queryString}`;
+		}
+		return url;
 	};
 
 	const buildHeaders = async ({ anonymous, captcha }: HeaderOptions) => {

@@ -102,10 +102,9 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		socket,
 	};
 
-	const files = createFilesFeature(
-		http,
-		`${new URL(options.baseUrl).origin}/im/media`,
-	);
+	// the media endpoint is at the host root, like the socket, not under baseUrl
+	const mediaUrl = `${new URL(options.baseUrl).origin}/im/media`;
+	const files = createFilesFeature(http, mediaUrl);
 	const chat = createChatFeature(ctx, files);
 	const variables = createVariablesFeature(ctx);
 	const typing = createTypingFeature(ctx);

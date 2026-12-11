@@ -3,107 +3,151 @@ import { WidgetError } from '../../shared/errors';
 import { readNumber, readString } from '../../shared/read';
 import { WidgetErrorCode } from '../../shared/types';
 import type { HttpClient } from '../../transport/types';
-import type { FilesApi } from '../../types/client';
+import type { FilesApi, UploadOptions } from '../../types/client';
 
-// The IM gateway's own upload, which accepts the guest's token:
-// a session first, then the whole file in one PUT.
+// Files go to the IM gateway's media endpoint, because it accepts the guest's
+// token. An upload takes two requests:
+//   1. POST {mediaUrl} with the file name opens an upload and returns its id;
+//   2. PUT {mediaUrl}?uploadId=… with the file's bytes stores the file.
+// A canceled upload is closed with DELETE {mediaUrl}?uploadId=….
 export function createFilesFeature(
 	http: HttpClient,
 	mediaUrl: string,
 ): FilesApi {
-	return {
-		async upload(file, { onProgress, signal } = {}) {
-			const session = await http.request({
-				method: 'POST',
-				path: mediaUrl,
-				body: {
-					name: file.name,
-				},
-				...(signal && {
-					signal,
-				}),
-			});
-			const uploadId = readString(session, 'uploadId');
-			if (!uploadId) {
-				throw new WidgetError(
-					WidgetErrorCode.UploadFailed,
-					'Upload session has no id',
-					{
-						details: session,
-					},
-				);
-			}
+	async function openUpload(file: File, signal: AbortSignal | undefined) {
+		const response = await http.request({
+			method: 'POST',
+			path: mediaUrl,
+			body: {
+				name: file.name,
+			},
+			signal,
+		});
 
-			try {
-				const stored = await http.upload({
-					method: 'PUT',
-					path: mediaUrl,
-					query: {
-						uploadId,
-					},
-					body: file,
-					...(signal && {
-						signal,
-					}),
-					...(onProgress && {
-						onProgress,
-					}),
-				});
-				return toUploadedFile(stored, file);
-			} catch (error) {
-				if (signal?.aborted) {
-					http
-						.request({
-							method: 'DELETE',
-							path: mediaUrl,
-							query: {
-								uploadId,
-							},
-						})
-						.catch(() => {});
-				}
-				throw uploadError(error);
+		const uploadId = readString(response, 'uploadId');
+		if (!uploadId) {
+			throw new WidgetError(
+				WidgetErrorCode.UploadFailed,
+				'The server did not open an upload',
+				{
+					details: response,
+				},
+			);
+		}
+		return uploadId;
+	}
+
+	async function sendBytes(
+		uploadId: string,
+		file: File,
+		options: UploadOptions,
+	) {
+		return http.upload({
+			method: 'PUT',
+			path: mediaUrl,
+			query: {
+				uploadId,
+			},
+			body: file,
+			signal: options.signal,
+			onProgress: options.onProgress,
+		});
+	}
+
+	function closeUpload(uploadId: string) {
+		http
+			.request({
+				method: 'DELETE',
+				path: mediaUrl,
+				query: {
+					uploadId,
+				},
+			})
+			.catch(() => {
+				// the server drops an unfinished upload by itself later
+			});
+	}
+
+	async function upload(
+		file: File,
+		options: UploadOptions = {},
+	): Promise<MessageUploadedFile> {
+		const uploadId = await openUpload(file, options.signal);
+
+		let stored: unknown;
+		try {
+			stored = await sendBytes(uploadId, file, options);
+		} catch (error) {
+			if (options.signal?.aborted) {
+				closeUpload(uploadId);
 			}
-		},
+			throw toUploadError(error);
+		}
+
+		return toUploadedFile(stored, file);
+	}
+
+	return {
+		upload,
 	};
 }
 
+// The stored file in the shape a send takes as `attachments.uploaded`.
+// The server may leave out the name, type or size: then the file's own are used.
 function toUploadedFile(stored: unknown, file: File): MessageUploadedFile {
 	const id = readString(stored, 'fileId');
 	if (!id) {
 		throw new WidgetError(
 			WidgetErrorCode.UploadFailed,
-			'Upload has no file id',
+			'The server did not return the stored file',
 			{
 				details: stored,
 			},
 		);
 	}
+
+	const name = readString(stored, 'name') ?? file.name;
+	const mimeType = readString(stored, 'mimeType') ?? file.type;
+	const size = readNumber(stored, 'size') ?? file.size;
+
 	return {
 		id,
-		fileName: readString(stored, 'name') ?? file.name,
-		mimeType: readString(stored, 'mimeType') ?? file.type,
-		sizeBytes: String(readNumber(stored, 'size') ?? file.size),
+		fileName: name,
+		mimeType,
+		sizeBytes: String(size),
 	};
 }
 
-// 413 is the size limit, 422 the domain's file policy, 403 the antivirus
-function uploadError(error: unknown): unknown {
+function toUploadError(error: unknown): unknown {
+	// a cancel, a network error or a failed token is passed on as it is
 	if (!(error instanceof WidgetError) || error.status === undefined) {
 		return error;
 	}
-	const { status } = error;
-	if (status === 401 || status === 429) return error;
-	const code =
-		status === 413
-			? WidgetErrorCode.FileTooLarge
-			: status === 403 || status === 422
-				? WidgetErrorCode.ForbiddenFile
-				: WidgetErrorCode.UploadFailed;
+
+	const code = uploadErrorCode(error.status);
+	if (code === undefined) {
+		return error;
+	}
+
 	return new WidgetError(code, error.message, {
-		status,
+		status: error.status,
 		reason: error.reason,
 		details: error.details,
 		cause: error,
 	});
+}
+
+function uploadErrorCode(status: number): WidgetErrorCode | undefined {
+	switch (status) {
+		case 413: // bigger than the domain's size limit
+			return WidgetErrorCode.FileTooLarge;
+		case 422: // a file type the domain's file policy does not allow
+		case 403: // blocked by the antivirus check
+			return WidgetErrorCode.ForbiddenFile;
+		case 401: // auth keeps its own code
+		case 429: // so does the rate limit
+			return undefined;
+		default:
+			return WidgetErrorCode.UploadFailed;
+	}
 }

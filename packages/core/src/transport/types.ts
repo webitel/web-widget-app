@@ -30,8 +30,8 @@ export interface UploadRequest {
 	url: string;
 	body: FormData | Blob;
 	headers: Record<string, string>;
-	signal?: AbortSignal;
-	onProgress?: (progress: UploadProgress) => void;
+	signal?: AbortSignal | undefined;
+	onProgress?: ((progress: UploadProgress) => void) | undefined;
 }
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -43,7 +43,7 @@ export interface HttpRequest {
 	path: string;
 	query?: Query;
 	body?: unknown;
-	signal?: AbortSignal;
+	signal?: AbortSignal | undefined;
 	anonymous?: boolean;
 	captcha?: boolean;
 }
@@ -53,8 +53,8 @@ export interface HttpUploadRequest {
 	path: string;
 	query?: Query;
 	body: FormData | Blob;
-	signal?: AbortSignal;
-	onProgress?: (progress: UploadProgress) => void;
+	signal?: AbortSignal | undefined;
+	onProgress?: ((progress: UploadProgress) => void) | undefined;
 }
 
 export interface HttpClientOptions {

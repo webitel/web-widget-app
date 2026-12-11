@@ -177,10 +177,11 @@ let threadExists = false;
 let seq = 0;
 let cursor = 0;
 
-// uploads to /im/media: the session's file name, then the stored file's url
-const uploads = new Map<string, string>();
-const files = new Map<string, string>();
-let fileIds = 0;
+// /im/media: an open upload keeps the file name until its bytes come,
+// a stored file keeps a blob url the message shows
+const fileNameByUploadId = new Map<string, string>();
+const urlByFileId = new Map<string, string>();
+let lastFileId = 0;
 
 const im = ws.link(`${MOCK_BASE_URL.replace(/^http/, 'ws')}/im/ws`);
 
@@ -510,7 +511,7 @@ export const handlers = [
 						name: document.file_name,
 						mime: document.mime_type,
 						size: document.size_bytes,
-						url: files.get(document.id),
+						url: urlByFileId.get(document.id),
 					})),
 				},
 				send_id,
@@ -525,8 +526,9 @@ export const handlers = [
 			name: string;
 		}
 	>(`${MOCK_BASE_URL}/im/media`, async ({ request }) => {
+		const { name } = await request.json();
 		const uploadId = crypto.randomUUID();
-		uploads.set(uploadId, (await request.json()).name);
+		fileNameByUploadId.set(uploadId, name);
 		return HttpResponse.json({
 			uploadId,
 		});
@@ -534,17 +536,19 @@ export const handlers = [
 
 	http.put(`${MOCK_BASE_URL}/im/media`, async ({ request }) => {
 		const uploadId = new URL(request.url).searchParams.get('uploadId') ?? '';
-		const name = uploads.get(uploadId);
-		if (name === undefined)
+		const name = fileNameByUploadId.get(uploadId);
+		if (name === undefined) {
 			return new HttpResponse(null, {
 				status: 404,
 			});
-		uploads.delete(uploadId);
+		}
+		fileNameByUploadId.delete(uploadId);
+
 		const file = await request.blob();
 		await delay(300);
-		fileIds += 1;
-		const fileId = String(fileIds);
-		files.set(fileId, URL.createObjectURL(file));
+		lastFileId += 1;
+		const fileId = String(lastFileId);
+		urlByFileId.set(fileId, URL.createObjectURL(file));
 		return HttpResponse.json({
 			fileId,
 			name,
@@ -554,7 +558,9 @@ export const handlers = [
 	}),
 
 	http.delete(`${MOCK_BASE_URL}/im/media`, ({ request }) => {
-		uploads.delete(new URL(request.url).searchParams.get('uploadId') ?? '');
+		fileNameByUploadId.delete(
+			new URL(request.url).searchParams.get('uploadId') ?? '',
+		);
 		return new HttpResponse(null, {
 			status: 204,
 		});
