@@ -1,31 +1,39 @@
+import { createThreadTyping } from '@webitel/chat-web-sdk';
 import type { TypingApi } from '../../types/client';
-import { isSameIdentity } from '../../wire/identity';
 import type { FeatureContext } from '../types';
 
-const NOTIFY_INTERVAL = 3000;
-
 export function createTypingFeature(ctx: FeatureContext): TypingApi {
-	const { api, store, session } = ctx;
-	let lastSentAt = 0;
+	const { sdk, store, socket } = ctx;
+	const threadId = () => store.getSnapshot().threadId;
 
-	ctx.events.on('typing', ({ from, name, timeoutMs }) => {
-		if (isSameIdentity(from, session.self)) return;
-		ctx.emitter.emit('typing', {
-			name,
-			timeoutMs,
-		});
+	const typing = createThreadTyping({
+		thread: {
+			get id() {
+				return threadId() ?? '';
+			},
+			async sendTyping(params = {}) {
+				const id = threadId();
+				if (id) await sdk.messages.sendTyping(id, params);
+			},
+		},
+		socket: socket.client,
+	});
+
+	typing.subscribe(() => {
+		ctx.emitter.emit(
+			'typing',
+			typing.getSnapshot().typing.map(({ member, previewText }) => ({
+				name: member.contact?.name,
+				previewText,
+			})),
+		);
+	});
+
+	ctx.emitter.on('message', ({ author }) => {
+		if (author === 'self') typing.stopTyping();
 	});
 
 	return {
-		notify() {
-			const { threadId } = store.getSnapshot();
-			const now = Date.now();
-			if (!threadId || now - lastSentAt < NOTIFY_INTERVAL) return;
-			lastSentAt = now;
-
-			api.threads.typing(threadId).catch(() => {
-				lastSentAt = 0;
-			});
-		},
+		notify: typing.notifyTyping,
 	};
 }

@@ -16,7 +16,7 @@ import { createClient } from '@webitel/web-widget-core';
 import { defineWebitelChat } from '@webitel/web-widget-ui';
 
 const client = createClient({
-	baseUrl: 'https://example.webitel.com',
+	baseUrl: 'https://example.webitel.com/api',
 	channelId: 'your-widget-channel',
 	auth: { getToken: () => fetchTokenFromYourBackend() },
 });
@@ -25,7 +25,7 @@ await client.variables.set({ language: 'uk', cart: '3' });
 await client.connect();
 
 client.subscribe(() => render(client.getSnapshot()));
-await client.messages.send('Hello');
+await client.messages.send({ body: 'Hello' });
 
 // or the ready-made window
 defineWebitelChat();

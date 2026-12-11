@@ -1,9 +1,8 @@
 import {
 	countUnread,
-	type Message,
-	type MessageButtons,
-	type MessageSystem,
+	type TypingMember,
 	type WebWidgetClient,
+	type WidgetMessage,
 } from '@webitel/web-widget-core';
 
 export const WEBITEL_CHAT_TAG = 'webitel-chat';
@@ -15,7 +14,7 @@ const template = `
 		header { justify-content: space-between; border-bottom: 1px solid #ccc; }
 		ul { list-style: none; margin: 0; padding: 8px; height: 320px; overflow: auto; }
 		li { margin: 4px 0; }
-		li.client { text-align: right; }
+		li.self { text-align: right; }
 		li.system { text-align: center; color: #888; }
 		small, blockquote { color: #888; }
 		blockquote { margin: 0; padding-left: 6px; border-left: 2px solid #ccc; }
@@ -37,8 +36,7 @@ const template = `
 export class WebitelChatElement extends HTMLElement {
 	#client: WebWidgetClient | null = null;
 	#cleanup: Array<() => void> = [];
-	#typingTimer: ReturnType<typeof setTimeout> | undefined;
-	#replyTo: Message | undefined;
+	#replyTo: WidgetMessage | undefined;
 
 	set client(client: WebWidgetClient | null) {
 		this.#unbind();
@@ -47,9 +45,7 @@ export class WebitelChatElement extends HTMLElement {
 			this.#cleanup = [
 				client.subscribe(() => this.#render()),
 				client.on('connection', () => this.#render()),
-				client.on('typing', ({ name, timeoutMs }) =>
-					this.#showTyping(name, timeoutMs),
-				),
+				client.on('typing', (members) => this.#showTyping(members)),
 			];
 		}
 		this.#render();
@@ -102,27 +98,22 @@ export class WebitelChatElement extends HTMLElement {
 		const input = this.shadowRoot?.querySelector('input');
 		if (!input || !this.#client) return;
 		this.#client.messages
-			.send(input.value, {
-				replyTo: this.#replyTo?.id,
+			.send({
+				body: input.value,
+				...this.#takeReply(),
 			})
 			.catch(() => {});
 		input.value = '';
-		this.#replyTo = undefined;
-		this.#render();
 	}
 
 	#sendLocation() {
 		navigator.geolocation.getCurrentPosition(({ coords }) => {
 			this.#client?.messages
-				.sendLocation(
-					{
-						latitude: coords.latitude,
-						longitude: coords.longitude,
-					},
-					{
-						replyTo: this.#takeReply(),
-					},
-				)
+				.sendLocation({
+					latitude: coords.latitude,
+					longitude: coords.longitude,
+					...this.#takeReply(),
+				})
 				.catch(() => {});
 		});
 	}
@@ -132,15 +123,15 @@ export class WebitelChatElement extends HTMLElement {
 		const phone = prompt('Phone');
 		if (!name && !phone) return;
 		this.#client?.messages
-			.sendContact(
-				{
-					name: name ?? undefined,
-					phone: phone ?? undefined,
-				},
-				{
-					replyTo: this.#takeReply(),
-				},
-			)
+			.sendContact({
+				...(name && {
+					name,
+				}),
+				...(phone && {
+					phoneNumber: phone,
+				}),
+				...this.#takeReply(),
+			})
 			.catch(() => {});
 	}
 
@@ -148,17 +139,19 @@ export class WebitelChatElement extends HTMLElement {
 		const id = this.#replyTo?.id;
 		this.#replyTo = undefined;
 		this.#render();
-		return id;
+		return id
+			? {
+					replyToMessageId: id,
+				}
+			: {};
 	}
 
-	#showTyping(name: string | undefined, timeoutMs: number) {
+	#showTyping(members: TypingMember[]) {
 		const typing = this.shadowRoot?.querySelector('#typing');
 		if (!typing) return;
-		typing.textContent = `${name ?? 'Operator'} is typing…`;
-		clearTimeout(this.#typingTimer);
-		this.#typingTimer = setTimeout(() => {
-			typing.textContent = '';
-		}, timeoutMs);
+		typing.textContent = members.length
+			? `${members.map(({ name }) => name ?? 'Operator').join(', ')} is typing…`
+			: '';
 	}
 
 	#render() {
@@ -180,7 +173,7 @@ export class WebitelChatElement extends HTMLElement {
 		const reply = root.querySelector<HTMLElement>('#reply');
 		if (reply) {
 			reply.hidden = !this.#replyTo;
-			reply.textContent = `Reply to: ${this.#replyTo?.text ?? ''} ✕`;
+			reply.textContent = `Reply to: ${this.#replyTo?.body ?? ''} ✕`;
 		}
 
 		const list = root.querySelector('ul');
@@ -191,56 +184,57 @@ export class WebitelChatElement extends HTMLElement {
 		if (document.visibilityState === 'visible') client.messages.markRead();
 	}
 
-	#renderMessage(message: Message) {
+	#renderMessage(message: WidgetMessage) {
 		const item = document.createElement('li');
 		item.className = message.author;
-		if (message.system) {
-			item.textContent = describeSystem(message.system);
+		if (message.type === 'system') {
+			item.textContent = describeSystem(message);
 			return item;
 		}
 
 		if (message.replyTo) {
 			const quote = document.createElement('blockquote');
-			quote.textContent = message.replyTo.deleted
+			quote.textContent = message.replyTo.isDeleted
 				? '(deleted)'
-				: message.replyTo.text;
+				: (message.replyTo.body ?? '');
 			item.append(quote);
 		}
 
-		item.append(message.deletedAt ? '(deleted)' : describe(message));
-		if (message.buttons && !message.deletedAt) {
-			item.append(...this.#renderButtons(message, message.buttons));
+		item.append(message.deleted ? '(deleted)' : describe(message));
+		if (message.interactive && !message.deleted) {
+			item.append(...this.#renderButtons(message));
 		}
 
 		const meta = document.createElement('small');
 		const edited = message.editedAt ? ' · edited' : '';
-		const reactions = message.reactions
+		const reactions = (message.reactions ?? [])
 			.map((reaction) => `${reaction.emoji}${reaction.count}`)
 			.join(' ');
-		meta.textContent = ` ${message.senderName ?? message.author} · ${message.status}${edited} ${reactions}`;
+		meta.textContent = ` ${message.sender?.contact?.name ?? message.author} · ${message.delivery.status}${edited} ${reactions}`;
 		item.append(meta);
 
-		if (!message.deletedAt) item.append(...this.#renderActions(message));
+		if (!message.deleted) item.append(...this.#renderActions(message));
 		return item;
 	}
 
-	#renderButtons(message: Message, buttons: MessageButtons) {
+	#renderButtons(message: WidgetMessage) {
 		const client = this.#client;
 		const rows = [
-			...buttons.rows,
-			...(buttons.list?.sections.map((section) => section.buttons) ?? []),
+			...(message.interactive?.markup?.rows ?? []),
+			...(message.interactive?.listReply?.sections ?? []),
 		];
-		return rows.map((row) => {
+		return rows.map(({ buttons = [] }) => {
 			const line = document.createElement('div');
-			for (const { id, label, action } of row) {
+			for (const { id = '', label = '', url, request } of buttons) {
 				const button = document.createElement('button');
 				button.type = 'button';
-				button.textContent = buttons.pressedId === id ? `✓ ${label}` : label;
+				button.textContent =
+					message.interactiveAnswer?.buttonCode === id ? `✓ ${label}` : label;
 				button.addEventListener('click', () => {
-					if (action.type === 'url') window.open(action.url, '_blank');
-					else if (action.type === 'request') {
-						if (action.request === 'location') this.#sendLocation();
-						if (action.request === 'contact') this.#sendContact();
+					if (url?.url) window.open(url.url, '_blank');
+					else if (request) {
+						if (request.action === 'location') this.#sendLocation();
+						if (request.action === 'contact') this.#sendContact();
 					} else client?.interactive.press(message.id, id).catch(() => {});
 				});
 				line.append(button);
@@ -249,7 +243,7 @@ export class WebitelChatElement extends HTMLElement {
 		});
 	}
 
-	#renderActions(message: Message) {
+	#renderActions(message: WidgetMessage) {
 		const client = this.#client;
 		if (!client) return [];
 
@@ -262,14 +256,14 @@ export class WebitelChatElement extends HTMLElement {
 			return button;
 		};
 
-		if (message.status === 'failed') {
+		if (message.delivery.status === 'failed') {
 			return [
 				action('Retry', () => client.messages.retry(message.id)),
 				action('Delete', () => client.messages.delete(message.id)),
 			];
 		}
 
-		const liked = message.reactions.some(
+		const liked = (message.reactions ?? []).some(
 			(reaction) => reaction.emoji === '👍' && reaction.reactedByMe,
 		);
 		const actions = [
@@ -290,39 +284,42 @@ export class WebitelChatElement extends HTMLElement {
 					alert(
 						revisions
 							.map(
-								({ version, action, text }) => `${version}. ${action}: ${text}`,
+								({ version, action, body }) => `${version}. ${action}: ${body}`,
 							)
 							.join('\n'),
 					);
 				}),
 			);
 		}
-		if (message.author === 'client' && message.type === 'text') {
+		if (message.author === 'self' && message.type === 'text') {
 			actions.push(
 				action('Edit', () => {
-					const text = prompt('Edit message', message.text);
+					const text = prompt('Edit message', message.body);
 					return text ? client.messages.edit(message.id, text) : undefined;
 				}),
 			);
 		}
-		if (message.author === 'client') {
+		if (message.author === 'self') {
 			actions.push(action('Delete', () => client.messages.delete(message.id)));
 		}
 		return actions;
 	}
 }
 
-const systemActions: Record<MessageSystem['action'], string> = {
-	joined: 'joined the chat',
-	left: 'left the chat',
-	unknown: 'updated the chat',
-};
-
-function describeSystem({ action, name }: MessageSystem): string {
-	return `${name ?? 'Operator'} ${systemActions[action]}`;
+function describeSystem({ memberChange, body }: WidgetMessage): string {
+	if (!memberChange) return body;
+	const name = memberChange.member.name ?? 'Operator';
+	switch (memberChange.type) {
+		case 'member_added':
+			return `${name} joined the chat`;
+		case 'member_removed':
+			return `${name} left the chat`;
+		case 'transferred':
+			return `${memberChange.from.name ?? 'Operator'} transferred the chat to ${name}`;
+	}
 }
 
-function describe(message: Message): string {
+function describe(message: WidgetMessage): string {
 	const { location, contact } = message;
 	if (location) {
 		return `📍 ${location.name ?? `${location.latitude}, ${location.longitude}`}`;
@@ -336,7 +333,16 @@ function describe(message: Message): string {
 			.filter(Boolean)
 			.join(' · ')}`;
 	}
-	return message.text;
+	const files = [
+		...(message.images ?? []),
+		...(message.documents ?? []),
+	].map(({ name }) => `📎 ${name ?? 'file'}`);
+	return [
+		message.body,
+		...files,
+	]
+		.filter(Boolean)
+		.join(' ');
 }
 
 export function defineWebitelChat(tagName: string = WEBITEL_CHAT_TAG): void {

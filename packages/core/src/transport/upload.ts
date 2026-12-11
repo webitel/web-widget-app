@@ -1,5 +1,6 @@
 import { statusError, WidgetError } from '../shared/errors';
 import { parseBody } from '../shared/parse-body';
+import { WidgetErrorCode } from '../shared/types';
 import type { UploadRequest } from './types';
 
 export function upload({
@@ -32,12 +33,17 @@ export function upload({
 			if (xhr.status >= 200 && xhr.status < 300) {
 				resolve(details);
 			} else {
-				reject(statusError(xhr.status, details, 'upload_failed'));
+				reject(statusError(xhr.status, details, WidgetErrorCode.UploadFailed));
 			}
 		});
 
 		xhr.addEventListener('error', () => {
-			reject(new WidgetError('network', 'Upload failed: network error'));
+			reject(
+				new WidgetError(
+					WidgetErrorCode.Network,
+					'Upload failed: network error',
+				),
+			);
 		});
 
 		xhr.addEventListener('abort', () => {

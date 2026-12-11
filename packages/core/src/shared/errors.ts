@@ -1,9 +1,9 @@
-import type { WidgetErrorCode, WidgetErrorOptions } from './types';
+import { WidgetErrorCode, type WidgetErrorOptions } from './types';
 
 const userErrors: readonly WidgetErrorCode[] = [
-	'forbidden_file',
-	'file_too_large',
-	'rate_limited',
+	WidgetErrorCode.ForbiddenFile,
+	WidgetErrorCode.FileTooLarge,
+	WidgetErrorCode.RateLimited,
 ];
 
 export class WidgetError extends Error {
@@ -33,7 +33,7 @@ export class WidgetError extends Error {
 export function toWidgetError(error: unknown): WidgetError {
 	if (error instanceof WidgetError) return error;
 	return new WidgetError(
-		'unknown',
+		WidgetErrorCode.Unknown,
 		error instanceof Error ? error.message : String(error),
 		{
 			cause: error,
@@ -44,7 +44,7 @@ export function toWidgetError(error: unknown): WidgetError {
 // Keeps the reason (captcha, network) when the token request itself failed.
 export function tokenError(cause: unknown): WidgetError {
 	if (cause instanceof WidgetError) return cause;
-	return new WidgetError('auth', 'Failed to get access token', {
+	return new WidgetError(WidgetErrorCode.Auth, 'Failed to get access token', {
 		cause,
 	});
 }
@@ -60,7 +60,7 @@ export function statusError(
 	const reason = readReason(details);
 	return new WidgetError(
 		reason?.startsWith(CAPTCHA_REASON)
-			? 'captcha'
+			? WidgetErrorCode.Captcha
 			: codeFromStatus(status, fallback),
 		`Request failed with status ${status}`,
 		{
@@ -75,13 +75,13 @@ function codeFromStatus(
 	status: number,
 	fallback: WidgetErrorCode,
 ): WidgetErrorCode {
-	if (status === 400 || status === 422) return 'bad_request';
-	if (status === 401) return 'auth';
-	if (status === 403) return 'forbidden';
-	if (status === 404) return 'not_found';
-	if (status === 413) return 'file_too_large';
-	if (status === 429) return 'rate_limited';
-	if (status >= 500) return 'server';
+	if (status === 400 || status === 422) return WidgetErrorCode.BadRequest;
+	if (status === 401) return WidgetErrorCode.Auth;
+	if (status === 403) return WidgetErrorCode.Forbidden;
+	if (status === 404) return WidgetErrorCode.NotFound;
+	if (status === 413) return WidgetErrorCode.FileTooLarge;
+	if (status === 429) return WidgetErrorCode.RateLimited;
+	if (status >= 500) return WidgetErrorCode.Server;
 	return fallback;
 }
 

@@ -1,9 +1,12 @@
 import { WidgetError } from '../shared/errors';
-import { readIdentity } from '../wire/identity';
-import { field, readNumber, readString } from '../wire/read';
-import type { ApiOptions, AuthEndpoints, TokenGrant } from './types';
+import { field, readNumber, readString } from '../shared/read';
+import { WidgetErrorCode } from '../shared/types';
+import type { AuthApiOptions, AuthEndpoints, TokenGrant } from './types';
 
-export function createAuthApi({ http, clientId }: ApiOptions): AuthEndpoints {
+export function createAuthApi({
+	http,
+	clientId,
+}: AuthApiOptions): AuthEndpoints {
 	return {
 		async token(grant) {
 			const response = await http.request({
@@ -19,21 +22,19 @@ export function createAuthApi({ http, clientId }: ApiOptions): AuthEndpoints {
 			const token = field(response, 'token');
 			const accessToken = readString(token, 'access_token');
 			if (!accessToken) {
-				throw new WidgetError('auth', 'Token response has no access token', {
-					details: response,
-				});
+				throw new WidgetError(
+					WidgetErrorCode.Auth,
+					'Token response has no access token',
+					{
+						details: response,
+					},
+				);
 			}
 			return {
 				accessToken,
 				refreshToken: readString(token, 'refresh_token'),
 				expiresIn: readNumber(token, 'expires_in'),
 			};
-		},
-		async me() {
-			const response = await http.request({
-				path: 'v1/auth/token',
-			});
-			return readIdentity(field(response, 'contact'));
 		},
 	};
 }

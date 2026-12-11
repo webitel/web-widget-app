@@ -1,5 +1,6 @@
 import { statusError, tokenError, WidgetError } from '../shared/errors';
 import { parseBody } from '../shared/parse-body';
+import { WidgetErrorCode } from '../shared/types';
 import type {
 	HttpClient,
 	HttpClientOptions,
@@ -48,9 +49,13 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
 				headers[captchaHeader] =
 					await options.captcha.provider.getToken(CAPTCHA_ACTION);
 			} catch (cause) {
-				throw new WidgetError('captcha', 'Failed to get captcha token', {
-					cause,
-				});
+				throw new WidgetError(
+					WidgetErrorCode.Captcha,
+					'Failed to get captcha token',
+					{
+						cause,
+					},
+				);
 			}
 		}
 
@@ -77,7 +82,7 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
 			});
 		} catch (cause) {
 			if (request.signal?.aborted) throw cause;
-			throw new WidgetError('network', 'Network request failed', {
+			throw new WidgetError(WidgetErrorCode.Network, 'Network request failed', {
 				cause,
 			});
 		}
@@ -92,7 +97,8 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
 			}
 
 			const details = parseBody(await response.text());
-			if (!response.ok) throw statusError(response.status, details, 'unknown');
+			if (!response.ok)
+				throw statusError(response.status, details, WidgetErrorCode.Unknown);
 			return details;
 		},
 		async upload(request) {
