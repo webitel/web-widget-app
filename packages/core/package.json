@@ -36,6 +36,6 @@
 		"access": "public"
 	},
 	"dependencies": {
-		"@webitel/chat-web-sdk": "^0.0.24"
+		"@webitel/chat-web-sdk": "^0.0.25"
 	}
 }

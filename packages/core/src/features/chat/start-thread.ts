@@ -2,6 +2,7 @@ import {
 	type ChatMessage,
 	ChatsSocketMessage,
 	type ISocketMessage,
+	type ISocketThread,
 	type IThread,
 } from '@webitel/chat-web-sdk';
 import type { FeatureContext } from '../types';
@@ -33,7 +34,7 @@ function nextThreadId(
 		};
 		const offs = [
 			client.onMessage(ChatsSocketMessage.ThreadCreated, (payload) =>
-				done((payload as IThread).id),
+				done((payload as ISocketThread).id),
 			),
 			client.onMessage(ChatsSocketMessage.ThreadMessage, (payload) =>
 				done((payload as ISocketMessage).threadId),
