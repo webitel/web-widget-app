@@ -6,12 +6,13 @@ import {
 	type IThread,
 	type IThreadMember,
 	type IThreadTimeline,
+	type MessageSendParams,
 	type SocketMemberAddedEventPayload,
 	toChatMessage,
 } from '@webitel/chat-web-sdk';
 import { toWidgetError, WidgetError } from '../../shared/errors';
 import { WidgetErrorCode } from '../../shared/types';
-import type { MessagesApi } from '../../types/client';
+import type { FilesApi, MessagesApi } from '../../types/client';
 import type { FeatureContext } from '../types';
 import { startThread } from './start-thread';
 import {
@@ -30,7 +31,10 @@ export interface ChatFeature {
 	reset(): void;
 }
 
-export function createChatFeature(ctx: FeatureContext): ChatFeature {
+export function createChatFeature(
+	ctx: FeatureContext,
+	files: FilesApi,
+): ChatFeature {
 	const { sdk, store, session, socket, emitter, report } = ctx;
 	let thread: IThread | undefined;
 	let timeline: IThreadTimeline | undefined;
@@ -117,6 +121,27 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 		);
 	};
 
+	// files go up through the core's own upload and are sent by their ids
+	const uploadFiles = async (
+		params: MessageSendParams,
+	): Promise<MessageSendParams> => {
+		const attachments = params.attachments;
+		if (!attachments?.files) return params;
+		const list =
+			attachments.files instanceof File
+				? [
+						attachments.files,
+					]
+				: attachments.files;
+		return {
+			...params,
+			attachments: {
+				type: attachments.type,
+				uploaded: await Promise.all(list.map((file) => files.upload(file))),
+			},
+		};
+	};
+
 	socket.client.onMessage(ChatsSocketMessage.ThreadMessage, (payload) => {
 		const message = payload as ISocketMessage;
 		// the first message comes before its thread is attached
@@ -143,7 +168,7 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 				if (!body && !params.attachments) return;
 				// later messages wait for the thread the first one starts
 				if (starting) await starting.catch(() => {});
-				if (timeline) return timeline.send(params);
+				if (timeline) return timeline.send(await uploadFiles(params));
 				if (!body || params.attachments) requireTimeline();
 				starting = sendFirst(pendingMessage(body ?? '')).finally(() => {
 					starting = undefined;

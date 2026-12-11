@@ -27,7 +27,10 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
 			if (value !== undefined) search.set(key, String(value));
 		}
 		const qs = search.toString();
-		return `${baseUrl}/${path.replace(/^\/+/, '')}${qs ? `?${qs}` : ''}`;
+		const url = /^https?:\/\//.test(path)
+			? path
+			: `${baseUrl}/${path.replace(/^\/+/, '')}`;
+		return `${url}${qs ? `?${qs}` : ''}`;
 	};
 
 	const buildHeaders = async ({ anonymous, captcha }: HeaderOptions) => {
@@ -104,7 +107,8 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
 		async upload(request) {
 			return upload({
 				...request,
-				url: buildUrl(request.path),
+				method: request.method ?? 'POST',
+				url: buildUrl(request.path, request.query),
 				headers: await buildHeaders({}),
 			});
 		},

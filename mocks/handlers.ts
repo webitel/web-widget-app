@@ -60,6 +60,18 @@ interface ContactBody {
 	reply_to_message_id?: string;
 }
 
+interface DocumentBody {
+	body?: string;
+	documents: Array<{
+		id: string;
+		file_name?: string;
+		mime_type?: string;
+		size_bytes?: string;
+	}>;
+	send_id?: string;
+	reply_to_message_id?: string;
+}
+
 interface EditBody {
 	body: string;
 }
@@ -90,8 +102,16 @@ interface MockRevision {
 }
 
 interface MockContent {
-	type: 'text' | 'location' | 'contact';
+	type: 'text' | 'location' | 'contact' | 'document';
 	body: string;
+	documents?: Array<{
+		id: string;
+		file_id: string;
+		name: string | undefined;
+		mime: string | undefined;
+		size: string | undefined;
+		url: string | undefined;
+	}>;
 	location?: Omit<LocationBody, 'send_id' | 'reply_to_message_id'>;
 	contact?: {
 		name?: string | undefined;
@@ -156,6 +176,11 @@ const historyMessage = ({ version, revisions, ...message }: MockMessage) => {
 let threadExists = false;
 let seq = 0;
 let cursor = 0;
+
+// uploads to /im/media: the session's file name, then the stored file's url
+const uploads = new Map<string, string>();
+const files = new Map<string, string>();
+let fileIds = 0;
 
 const im = ws.link(`${MOCK_BASE_URL.replace(/^http/, 'ws')}/im/ws`);
 
@@ -469,6 +494,71 @@ export const handlers = [
 			);
 		},
 	),
+
+	http.post<never, DocumentBody>(
+		`${MOCK_BASE_URL}/v1/messages/document`,
+		async ({ request }) => {
+			const { body, documents, send_id, reply_to_message_id } =
+				await request.json();
+			return sent(
+				{
+					type: 'document',
+					body: body ?? '',
+					documents: documents.map((document) => ({
+						id: document.id,
+						file_id: document.id,
+						name: document.file_name,
+						mime: document.mime_type,
+						size: document.size_bytes,
+						url: files.get(document.id),
+					})),
+				},
+				send_id,
+				reply_to_message_id,
+			);
+		},
+	),
+
+	http.post<
+		never,
+		{
+			name: string;
+		}
+	>(`${MOCK_BASE_URL}/im/media`, async ({ request }) => {
+		const uploadId = crypto.randomUUID();
+		uploads.set(uploadId, (await request.json()).name);
+		return HttpResponse.json({
+			uploadId,
+		});
+	}),
+
+	http.put(`${MOCK_BASE_URL}/im/media`, async ({ request }) => {
+		const uploadId = new URL(request.url).searchParams.get('uploadId') ?? '';
+		const name = uploads.get(uploadId);
+		if (name === undefined)
+			return new HttpResponse(null, {
+				status: 404,
+			});
+		uploads.delete(uploadId);
+		const file = await request.blob();
+		await delay(300);
+		fileIds += 1;
+		const fileId = String(fileIds);
+		files.set(fileId, URL.createObjectURL(file));
+		return HttpResponse.json({
+			fileId,
+			name,
+			mimeType: file.type || 'application/octet-stream',
+			size: file.size,
+		});
+	}),
+
+	http.delete(`${MOCK_BASE_URL}/im/media`, ({ request }) => {
+		uploads.delete(new URL(request.url).searchParams.get('uploadId') ?? '');
+		return new HttpResponse(null, {
+			status: 204,
+		});
+	}),
 
 	http.get<{
 		id: string;

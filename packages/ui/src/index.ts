@@ -25,11 +25,14 @@ const template = `
 	<button id="older" hidden>Load older</button>
 	<ul></ul>
 	<div id="reply" hidden></div>
+	<div id="upload" hidden></div>
 	<form>
 		<input placeholder="Message" />
 		<button>Send</button>
 		<button type="button" id="location">📍</button>
 		<button type="button" id="contact">👤</button>
+		<button type="button" id="attach">📎</button>
+		<input type="file" id="file" multiple hidden />
 	</form>
 `;
 
@@ -76,6 +79,17 @@ export class WebitelChatElement extends HTMLElement {
 			root
 				.querySelector('#contact')
 				?.addEventListener('click', () => this.#sendContact());
+			const file = root.querySelector<HTMLInputElement>('#file');
+			root
+				.querySelector('#attach')
+				?.addEventListener('click', () => file?.click());
+			file?.addEventListener('change', () => {
+				if (file.files?.length)
+					void this.#sendFiles([
+						...file.files,
+					]);
+				file.value = '';
+			});
 			root.querySelector('#reply')?.addEventListener('click', () => {
 				this.#replyTo = undefined;
 				this.#render();
@@ -104,6 +118,74 @@ export class WebitelChatElement extends HTMLElement {
 			})
 			.catch(() => {});
 		input.value = '';
+	}
+
+	// files go up first, with progress and cancel in the tray, then one message
+	async #sendFiles(files: File[]) {
+		const client = this.#client;
+		const tray = this.shadowRoot?.querySelector<HTMLElement>('#upload');
+		if (!client || !tray) return;
+		const controller = new AbortController();
+		const progress = new Map(
+			files.map((file) => [
+				file,
+				0,
+			]),
+		);
+		const show = (text: string) => {
+			tray.hidden = false;
+			tray.textContent = text;
+			const cancel = document.createElement('button');
+			cancel.textContent = '✕';
+			cancel.addEventListener('click', () => controller.abort());
+			tray.append(' ', cancel);
+		};
+		const showProgress = () =>
+			show(
+				[
+					...progress,
+				]
+					.map(([file, percent]) => `${file.name} ${percent}%`)
+					.join(', '),
+			);
+		showProgress();
+		try {
+			const uploaded = await Promise.all(
+				files.map((file) =>
+					client.files.upload(file, {
+						signal: controller.signal,
+						onProgress: ({ loaded, total }) => {
+							progress.set(
+								file,
+								total ? Math.round((loaded / total) * 100) : 0,
+							);
+							showProgress();
+						},
+					}),
+				),
+			);
+			tray.hidden = true;
+			const images = files.every(({ type }) => type.startsWith('image/'));
+			await client.messages.send({
+				attachments: {
+					type: images ? 'images' : 'documents',
+					uploaded,
+				},
+				...this.#takeReply(),
+			});
+		} catch (error) {
+			if (controller.signal.aborted) tray.hidden = true;
+			else
+				show(
+					`Upload failed: ${
+						(
+							error as {
+								code?: string;
+							}
+						).code ?? error
+					}`,
+				);
+		}
 	}
 
 	#sendLocation() {
@@ -333,10 +415,10 @@ function describe(message: WidgetMessage): string {
 			.filter(Boolean)
 			.join(' · ')}`;
 	}
-	const files = [
-		...(message.images ?? []),
-		...(message.documents ?? []),
-	].map(({ name }) => `📎 ${name ?? 'file'}`);
+	// images are stored as documents; a sending image is shown from images
+	const files = (message.documents ?? message.images ?? []).map(
+		({ name }) => `📎 ${name ?? 'file'}`,
+	);
 	return [
 		message.body,
 		...files,
