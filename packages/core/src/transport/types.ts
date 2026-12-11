@@ -1,7 +1,7 @@
 import type { IChatsSocketClient, ServiceConfig } from '@webitel/chat-web-sdk';
 import type { WidgetError } from '../shared/errors';
 import type { CaptchaOptions } from '../types/auth';
-import type { ConnectionState } from '../types/client';
+import type { ConnectionState, UploadProgress } from '../types/client';
 
 export interface TokenProvider {
 	getToken(): Promise<string>;
@@ -25,17 +25,13 @@ export interface Socket {
 	restart(): void;
 }
 
-export interface UploadProgress {
-	loaded: number;
-	total: number | undefined;
-}
-
 export interface UploadRequest {
+	method: 'POST' | 'PUT';
 	url: string;
 	body: FormData | Blob;
 	headers: Record<string, string>;
-	signal?: AbortSignal;
-	onProgress?: (progress: UploadProgress) => void;
+	signal?: AbortSignal | undefined;
+	onProgress?: ((progress: UploadProgress) => void) | undefined;
 }
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -47,16 +43,18 @@ export interface HttpRequest {
 	path: string;
 	query?: Query;
 	body?: unknown;
-	signal?: AbortSignal;
+	signal?: AbortSignal | undefined;
 	anonymous?: boolean;
 	captcha?: boolean;
 }
 
 export interface HttpUploadRequest {
+	method?: 'POST' | 'PUT';
 	path: string;
+	query?: Query;
 	body: FormData | Blob;
-	signal?: AbortSignal;
-	onProgress?: (progress: UploadProgress) => void;
+	signal?: AbortSignal | undefined;
+	onProgress?: ((progress: UploadProgress) => void) | undefined;
 }
 
 export interface HttpClientOptions {

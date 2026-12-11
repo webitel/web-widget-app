@@ -21,13 +21,25 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
 	const tokenHeader = options.tokenHeader ?? 'X-Webitel-Access';
 	const captchaHeader = options.captcha?.header ?? 'X-Webitel-Captcha';
 
+	// `path` is either relative to baseUrl or a full URL (the media endpoint
+	// is not under baseUrl)
 	const buildUrl = (path: string, query: Query = {}) => {
+		let url: string;
+		if (path.startsWith('http://') || path.startsWith('https://')) {
+			url = path;
+		} else {
+			url = `${baseUrl}/${path.replace(/^\/+/, '')}`;
+		}
+
 		const search = new URLSearchParams();
 		for (const [key, value] of Object.entries(query)) {
 			if (value !== undefined) search.set(key, String(value));
 		}
-		const qs = search.toString();
-		return `${baseUrl}/${path.replace(/^\/+/, '')}${qs ? `?${qs}` : ''}`;
+		const queryString = search.toString();
+		if (queryString) {
+			url += `?${queryString}`;
+		}
+		return url;
 	};
 
 	const buildHeaders = async ({ anonymous, captcha }: HeaderOptions) => {
@@ -104,7 +116,8 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
 		async upload(request) {
 			return upload({
 				...request,
-				url: buildUrl(request.path),
+				method: request.method ?? 'POST',
+				url: buildUrl(request.path, request.query),
 				headers: await buildHeaders({}),
 			});
 		},

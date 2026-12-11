@@ -3,6 +3,7 @@ import type {
 	MessageSendContactParams,
 	MessageSendLocationParams,
 	MessageSendParams,
+	MessageUploadedFile,
 } from '@webitel/chat-web-sdk';
 import type { WidgetError } from '../shared/errors';
 import type { AuthProvider, CaptchaOptions, IdentityAuth } from './auth';
@@ -49,6 +50,21 @@ export type ClientEvents = {
 	reset: undefined;
 };
 
+export interface UploadProgress {
+	loaded: number;
+	total: number | undefined;
+}
+
+export interface UploadOptions {
+	onProgress?: (progress: UploadProgress) => void;
+	signal?: AbortSignal;
+}
+
+export interface FilesApi {
+	// The returned file goes to send({ attachments: { type, uploaded: [file] } }).
+	upload(file: File, options?: UploadOptions): Promise<MessageUploadedFile>;
+}
+
 export interface MessagesApi {
 	send(params: MessageSendParams): Promise<void>;
 	sendLocation(params: MessageSendLocationParams): Promise<void>;
@@ -82,6 +98,7 @@ export interface VariablesApi {
 export interface WebWidgetClient {
 	readonly connectionState: ConnectionState;
 	readonly messages: MessagesApi;
+	readonly files: FilesApi;
 	readonly variables: VariablesApi;
 	readonly reactions: ReactionsApi;
 	readonly typing: TypingApi;
