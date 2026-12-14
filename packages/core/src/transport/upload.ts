@@ -4,6 +4,7 @@ import { WidgetErrorCode } from '../shared/types';
 import type { UploadRequest } from './types';
 
 export function upload({
+	method,
 	url,
 	body,
 	headers,
@@ -16,7 +17,7 @@ export function upload({
 		const xhr = new XMLHttpRequest();
 		const abort = () => xhr.abort();
 
-		xhr.open('POST', url);
+		xhr.open(method, url);
 		for (const [name, value] of Object.entries(headers)) {
 			xhr.setRequestHeader(name, value);
 		}

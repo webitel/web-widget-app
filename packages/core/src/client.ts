@@ -1,6 +1,7 @@
 import { createAuthApi } from './api/auth';
 import { createTokenSource } from './auth';
 import { createChatFeature } from './features/chat';
+import { createFilesFeature } from './features/files';
 import type { FeatureContext } from './features/types';
 import { createTypingFeature } from './features/typing';
 import { createVariablesFeature } from './features/variables';
@@ -41,19 +42,21 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		emitter.emit('connection', next);
 	};
 
-	const auth = createAuthApi({
-		http: createHttpClient({
-			baseUrl: options.baseUrl,
-			clientId: options.channelId,
-			deviceId: () => getDeviceId(storage),
-			token: {
-				getToken: () => tokens.getToken(),
-				invalidate: () => tokens.invalidate(),
-			},
-			...(options.captcha && {
-				captcha: options.captcha,
-			}),
+	const http = createHttpClient({
+		baseUrl: options.baseUrl,
+		clientId: options.channelId,
+		deviceId: () => getDeviceId(storage),
+		token: {
+			getToken: () => tokens.getToken(),
+			invalidate: () => tokens.invalidate(),
+		},
+		...(options.captcha && {
+			captcha: options.captcha,
 		}),
+	});
+
+	const auth = createAuthApi({
+		http,
 		clientId: options.channelId,
 	});
 
@@ -99,7 +102,10 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		socket,
 	};
 
-	const chat = createChatFeature(ctx);
+	// the media endpoint is at the host root, like the socket, not under baseUrl
+	const mediaUrl = `${new URL(options.baseUrl).origin}/im/media`;
+	const files = createFilesFeature(http, mediaUrl);
+	const chat = createChatFeature(ctx, files);
 	const variables = createVariablesFeature(ctx);
 	const typing = createTypingFeature(ctx);
 
@@ -120,6 +126,7 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 			return connectionState;
 		},
 		messages: chat.messages,
+		files,
 		variables,
 		reactions: {
 			set: chat.react,
