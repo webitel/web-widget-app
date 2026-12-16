@@ -1,26 +1,46 @@
+import type { AccountTokenParams } from '@webitel/chat-web-sdk';
 import { WidgetError } from '../shared/errors';
-import { field, readNumber, readString } from '../shared/read';
+import { readNumber } from '../shared/read';
 import { WidgetErrorCode } from '../shared/types';
+import { toRequestError } from '../transport/sdk';
+import type { CaptchaOptions } from '../types/auth';
 import type { AuthApiOptions, AuthEndpoints, TokenGrant } from './types';
 
+const CAPTCHA_ACTION = 'login';
+
 export function createAuthApi({
-	http,
+	account,
 	clientId,
+	deviceId,
+	captcha,
 }: AuthApiOptions): AuthEndpoints {
 	return {
 		async token(grant) {
-			const response = await http.request({
-				method: 'POST',
-				path: 'v1/auth/token',
-				body: {
-					client_id: clientId,
-					...encodeGrant(grant),
-				},
-				anonymous: true,
-				captcha: true,
-			});
-			const token = field(response, 'token');
-			const accessToken = readString(token, 'access_token');
+			const headers: Record<string, string> = {
+				'X-Webitel-Client': clientId,
+				'X-Webitel-Device': deviceId(),
+			};
+			if (captcha) {
+				const header = captcha.header ?? 'X-Webitel-Captcha';
+				headers[header] = await captchaToken(captcha);
+			}
+
+			let response: Awaited<ReturnType<typeof account.issueToken>>;
+			try {
+				response = await account.issueToken(
+					{
+						clientId,
+						...toTokenParams(grant),
+					},
+					{
+						headers,
+					},
+				);
+			} catch (error) {
+				throw toRequestError(error);
+			}
+
+			const accessToken = response.token?.accessToken;
 			if (!accessToken) {
 				throw new WidgetError(
 					WidgetErrorCode.Auth,
@@ -32,17 +52,32 @@ export function createAuthApi({
 			}
 			return {
 				accessToken,
-				refreshToken: readString(token, 'refresh_token'),
-				expiresIn: readNumber(token, 'expires_in'),
+				refreshToken: response.token?.refreshToken,
+				// the gateway may send this int64 as a string
+				expiresIn: readNumber(response.token, 'expiresIn'),
 			};
 		},
 	};
 }
 
-function encodeGrant(grant: TokenGrant): Record<string, unknown> {
+async function captchaToken(captcha: CaptchaOptions): Promise<string> {
+	try {
+		return await captcha.provider.getToken(CAPTCHA_ACTION);
+	} catch (cause) {
+		throw new WidgetError(
+			WidgetErrorCode.Captcha,
+			'Failed to get captcha token',
+			{
+				cause,
+			},
+		);
+	}
+}
+
+function toTokenParams(grant: TokenGrant): AccountTokenParams {
 	if ('refreshToken' in grant) {
 		return {
-			refresh_token: grant.refreshToken,
+			refreshToken: grant.refreshToken,
 		};
 	}
 	const { identity } = grant;
@@ -51,9 +86,15 @@ function encodeGrant(grant: TokenGrant): Record<string, unknown> {
 			sub: identity.sub,
 			iss: identity.iss,
 			name: identity.name,
-			email: identity.email,
-			phone_number: identity.phone,
-			locale: identity.locale,
+			...(identity.email && {
+				email: identity.email,
+			}),
+			...(identity.phone && {
+				phoneNumber: identity.phone,
+			}),
+			...(identity.locale && {
+				locale: identity.locale,
+			}),
 		},
 	};
 }

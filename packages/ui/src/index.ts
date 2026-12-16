@@ -125,45 +125,35 @@ export class WebitelChatElement extends HTMLElement {
 		input.value = '';
 	}
 
-	// The files are uploaded first, with progress and a cancel button in the
-	// tray above the input. Then they are sent as one message.
+	// The files are sent as one message. While they upload, the tray above the
+	// input shows the progress and a cancel button.
 	async #sendFiles(files: File[]) {
 		const client = this.#client;
 		if (!client) return;
 
 		const controller = new AbortController();
 		this.#uploading = controller;
-		const percents = files.map(() => 0);
-		const showProgress = () => {
-			const lines = files.map(
-				(file, index) => `${file.name} ${percents[index]}%`,
-			);
-			this.#showTray(lines.join(', '));
-		};
-		showProgress();
+		this.#showTray('Uploading 0%');
 
 		try {
-			const uploaded = await Promise.all(
-				files.map((file, index) =>
-					client.files.upload(file, {
-						signal: controller.signal,
-						onProgress: ({ loaded, total }) => {
-							percents[index] = total ? Math.round((loaded / total) * 100) : 0;
-							showProgress();
-						},
-					}),
-				),
+			const allImages = files.every((file) => file.type.startsWith('image/'));
+			await client.messages.send(
+				{
+					attachments: {
+						type: allImages ? 'images' : 'documents',
+						files,
+					},
+					...this.#takeReply(),
+				},
+				{
+					signal: controller.signal,
+					onProgress: ({ loaded, total }) => {
+						const percent = total ? Math.round((loaded / total) * 100) : 0;
+						this.#showTray(`Uploading ${percent}%`);
+					},
+				},
 			);
 			this.#hideTray();
-
-			const allImages = files.every((file) => file.type.startsWith('image/'));
-			await client.messages.send({
-				attachments: {
-					type: allImages ? 'images' : 'documents',
-					uploaded,
-				},
-				...this.#takeReply(),
-			});
 		} catch (error) {
 			if (controller.signal.aborted) {
 				this.#hideTray();
