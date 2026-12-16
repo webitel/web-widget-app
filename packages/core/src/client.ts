@@ -1,7 +1,6 @@
 import { createAuthApi } from './api/auth';
 import { createTokenSource } from './auth';
 import { createChatFeature } from './features/chat';
-import { createFilesFeature } from './features/files';
 import type { FeatureContext } from './features/types';
 import { createTypingFeature } from './features/typing';
 import { createVariablesFeature } from './features/variables';
@@ -14,7 +13,6 @@ import { createTabChannel } from './shared/tab-channel';
 import { createTabLock } from './shared/tab-lock';
 import { initialChatState } from './store/chat';
 import { createStore } from './store/create-store';
-import { createHttpClient } from './transport/http';
 import { createSdk } from './transport/sdk';
 import { createSocket } from './transport/socket';
 import type {
@@ -42,24 +40,6 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		emitter.emit('connection', next);
 	};
 
-	const http = createHttpClient({
-		baseUrl: options.baseUrl,
-		clientId: options.channelId,
-		deviceId: () => getDeviceId(storage),
-		token: {
-			getToken: () => tokens.getToken(),
-			invalidate: () => tokens.invalidate(),
-		},
-		...(options.captcha && {
-			captcha: options.captcha,
-		}),
-	});
-
-	const auth = createAuthApi({
-		http,
-		clientId: options.channelId,
-	});
-
 	const tokens = createTokenSource({
 		auth: options.auth,
 		storage,
@@ -73,6 +53,13 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		clientId: options.channelId,
 		deviceId: () => getDeviceId(storage),
 		token: tokens,
+	});
+
+	const auth = createAuthApi({
+		account: sdk.account,
+		clientId: options.channelId,
+		deviceId: () => getDeviceId(storage),
+		captcha: options.captcha,
 	});
 
 	const session = createSession(
@@ -102,10 +89,7 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		socket,
 	};
 
-	// the media endpoint is at the host root, like the socket, not under baseUrl
-	const mediaUrl = `${new URL(options.baseUrl).origin}/im/media`;
-	const files = createFilesFeature(http, mediaUrl);
-	const chat = createChatFeature(ctx, files);
+	const chat = createChatFeature(ctx);
 	const variables = createVariablesFeature(ctx);
 	const typing = createTypingFeature(ctx);
 
@@ -126,7 +110,6 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 			return connectionState;
 		},
 		messages: chat.messages,
-		files,
 		variables,
 		reactions: {
 			set: chat.react,
