@@ -55,7 +55,7 @@ export interface MessagesApi {
 	send(params: MessageSendParams, upload?: MessageUploadOptions): Promise<void>;
 	sendLocation(params: MessageSendLocationParams): Promise<void>;
 	sendContact(params: MessageSendContactParams): Promise<void>;
-	retry(id: string): Promise<void>;
+	retry(id: string, upload?: MessageUploadOptions): Promise<void>;
 	edit(id: string, text: string): Promise<void>;
 	delete(id: string): Promise<void>;
 	revisions(id: string): Promise<MessageRevision[]>;

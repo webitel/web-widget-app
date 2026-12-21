@@ -152,9 +152,9 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 			},
 			sendLocation: (params) => requireTimeline().sendLocation(params),
 			sendContact: (params) => requireTimeline().sendContact(params),
-			async retry(id) {
+			async retry(id, upload) {
 				if (first?.id === id) return sendFirst(pendingMessage(first.body));
-				return requireTimeline().retry(id);
+				return requireTimeline().retry(id, upload);
 			},
 			edit: (id, body) => requireTimeline().edit(id, body.trim()),
 			async delete(id) {

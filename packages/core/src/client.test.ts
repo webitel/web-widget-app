@@ -384,6 +384,41 @@ describe('client on the mocks', () => {
 		expect(requests('POST', '/v1/messages/document')).toHaveLength(0);
 	});
 
+	it('uploads the files of a failed send again on retry, with progress', async () => {
+		const client = await startChat();
+		await waitFor(() => client.getSnapshot().messages[0]?.seq !== undefined);
+		server.use(
+			http.put(
+				`${MOCK_BASE_URL}/im/media`,
+				() =>
+					new HttpResponse(null, {
+						status: 500,
+					}),
+				{
+					once: true,
+				},
+			),
+		);
+		await client.messages
+			.send({
+				attachments: {
+					type: 'documents',
+					files: file('a.txt', 'aaa'),
+				},
+			})
+			.catch(() => {});
+		const failed = client.getSnapshot().messages.at(-1);
+		const progress: string[] = [];
+
+		await client.messages.retry(failed?.id ?? '', {
+			onProgress: ({ loaded, total }) => progress.push(`${loaded}/${total}`),
+		});
+
+		expect(requests('PUT', '/im/media')).toHaveLength(2);
+		expect(requests('POST', '/v1/messages/document')).toHaveLength(1);
+		expect(progress.at(-1)).toBe('3/3');
+	});
+
 	it('reads the thread once per new message', async () => {
 		const client = await startChat();
 		await waitFor(() => client.getSnapshot().messages[0]?.seq !== undefined);
