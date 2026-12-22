@@ -35,6 +35,17 @@ document.querySelector('webitel-chat').client = client;
 client.reset();
 ```
 
+### Fonts
+
+The widget uses Montserrat and Work Sans. The font files are not in the JS bundle: the browser downloads them only when widget text needs them, and only the character sets on screen. If they can't be loaded, the widget falls back to the system sans-serif font.
+
+- **Site script** (`dist/script/`): the fonts are in `dist/script/fonts/`, next to the script, and the script loads them from there itself. Host the whole `dist/script/` folder as is. The host has to send `Access-Control-Allow-Origin` for `.js` and `.woff2`, because the widget runs on other sites' domains; sites with a Content-Security-Policy allow that host in `script-src` and `font-src`.
+- **npm package**: import the fonts once, next to the widget. Your bundler copies the files into your build, so they are served from your own domain:
+
+```ts
+import '@webitel/web-widget-ui/fonts.css';
+```
+
 ## Development
 
 ```bash
