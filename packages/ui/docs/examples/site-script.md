@@ -10,7 +10,7 @@ the fonts load from the `fonts/` folder next to it, so nothing else is needed.
 		<!-- the site's own content -->
 
 		<script type="module">
-			import { init, WebitelChatEvent } from 'https://widget.example.com/webitel-widget/webitel-widget.js';
+			import { init, WebitelWidgetEvent } from 'https://widget.example.com/webitel-widget/webitel-widget.js';
 
 			const widget = init({
 				baseUrl: 'https://example.webitel.com',
@@ -21,7 +21,7 @@ the fonts load from the `fonts/` folder next to it, so nothing else is needed.
 
 			widget.ready.catch((error) => console.error('Chat is unavailable:', error.code));
 
-			widget.element.addEventListener(WebitelChatEvent.UNREAD, (event) => {
+			widget.element.addEventListener(WebitelWidgetEvent.UNREAD, (event) => {
 				document.title = event.detail.count ? `(${event.detail.count}) My site` : 'My site';
 			});
 		</script>

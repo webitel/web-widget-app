@@ -8,7 +8,7 @@ decision changes, mark the old one as superseded instead of rewriting it.
 |---|---|
 | [0001](0001-shadow-dom-with-ui-sdk-components.md) | ui-sdk (PrimeVue) components inside a Shadow DOM, with PrimeVue's style, portal and tooltip modules swapped at build time |
 | [0002](0002-two-builds-npm-and-site-script.md) | Two builds: npm package with core external, and a self-contained site script as an ES module |
-| [0003](0003-vue-custom-element-with-custom-element-sfcs.md) | `<webitel-chat>` is Vue's `defineCustomElement`; every SFC compiles in custom-element mode |
+| [0003](0003-vue-custom-element-with-custom-element-sfcs.md) | `<webitel-widget>` is Vue's `defineCustomElement`; every SFC compiles in custom-element mode |
 | [0004](0004-lean-ui-sdk-install.md) | ui-sdk installed through `@webitel/ui-sdk/lean` with only the components the widget renders |
 | [0005](0005-dedupe-vue-and-primevue-for-linked-ui-sdk.md) | Vue and PrimeVue always resolve from the widget's copy, also with a linked ui-sdk |
 | [0006](0006-bundle-size-budgets.md) | Size budgets: 350 KB gzip on page load, 150 KB on first open, enforced by the build |

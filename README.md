@@ -5,7 +5,7 @@ Webitel chat widget for customer sites. Two npm packages in one repo:
 | Package | What it is |
 | --- | --- |
 | `@webitel/web-widget-core` | Chat client without UI: auth, connection, messages, history, variables. No runtime dependencies |
-| `@webitel/web-widget-ui` | `<webitel-chat>` chat window. Uses core only through its public API. Built by a separate developer; for now a stub for testing core |
+| `@webitel/web-widget-ui` | `<webitel-widget>` chat window. Uses core only through its public API. Built by a separate developer; for now a stub for testing core |
 
 A customer who builds their own UI takes only core.
 
@@ -13,7 +13,7 @@ A customer who builds their own UI takes only core.
 
 ```ts
 import { createClient } from '@webitel/web-widget-core';
-import { defineWebitelChat } from '@webitel/web-widget-ui';
+import { defineWebitelWidget } from '@webitel/web-widget-ui';
 
 const client = createClient({
 	baseUrl: 'https://example.webitel.com',
@@ -28,8 +28,8 @@ client.subscribe(() => render(client.getSnapshot()));
 await client.messages.send('Hello');
 
 // or the ready-made window
-defineWebitelChat();
-document.querySelector('webitel-chat').client = client;
+defineWebitelWidget();
+document.querySelector('webitel-widget').client = client;
 
 // when the client logs out on the site
 client.reset();

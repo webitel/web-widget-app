@@ -1,4 +1,4 @@
-# 3. `<webitel-chat>` is Vue's `defineCustomElement`, and every SFC compiles in custom-element mode
+# 3. `<webitel-widget>` is Vue's `defineCustomElement`, and every SFC compiles in custom-element mode
 
 Date: 2026-11-26
 
@@ -8,7 +8,7 @@ Accepted.
 
 ## Context
 
-The widget is a Web Component, `<webitel-chat>`, whose UI is written in Vue.
+The widget is a Web Component, `<webitel-widget>`, whose UI is written in Vue.
 Two ways to get there:
 
 - a hand-written `HTMLElement` that opens a shadow root and mounts a Vue app
@@ -21,6 +21,10 @@ that file inside the shadow root, so components render unstyled.
 
 ## Decision
 
+- The element is named `<webitel-widget>`, not `<webitel-chat>`: the widget
+  will hold more than the chat (calls, a callback request, links to other
+  messengers). Components that belong to the chat keep "chat" in their own
+  names.
 - The element is `defineCustomElement(TheApp, { configureApp: installUi })`.
   In Vue 3.5 it injects each component's styles into the shadow root when the
   component first renders, including components loaded later (async).
@@ -28,7 +32,7 @@ that file inside the shadow root, so components render unstyled.
   ui-sdk's included, compiles its `<style>` to a string Vue can inject.
 - The root component calls `setupShadowRoot(useShadowRoot())` in its setup,
   before any child renders ([0001](0001-shadow-dom-with-ui-sdk-components.md)).
-- The public API stays as before: `defineWebitelChat()` and
+- The public API stays as before: `defineWebitelWidget()` and
   `element.client = client` (a prop).
 - Public types do not mention Vue (`HTMLElement & { client }`): Vue is bundled,
   and sites using the npm package may not have it installed.

@@ -9,7 +9,7 @@ npm install @webitel/web-widget-ui @webitel/web-widget-core
 
 ```ts
 // src/main.ts
-import { init, WebitelChatEvent } from '@webitel/web-widget-ui';
+import { init, WebitelWidgetEvent } from '@webitel/web-widget-ui';
 import '@webitel/web-widget-ui/fonts.css'; // optional, see below
 
 const widget = init({
@@ -24,7 +24,7 @@ widget.ready.catch((error) => console.error('Chat is unavailable:', error.code))
 // the site's own "Chat with us" button
 document.querySelector('#chat-button')?.addEventListener('click', () => widget.toggle());
 
-widget.element.addEventListener(WebitelChatEvent.UNREAD, (event) => {
+widget.element.addEventListener(WebitelWidgetEvent.UNREAD, (event) => {
 	document.querySelector('#chat-badge')!.textContent = String(event.detail.count || '');
 });
 ```
@@ -41,7 +41,7 @@ Without this import the widget uses the browser's default sans-serif font
 
 ## In a Vue app
 
-`init()` adds `<webitel-chat>` to `document.body` itself, so the app's templates
+`init()` adds `<webitel-widget>` to `document.body` itself, so the app's templates
 don't need the tag. To place it in a template instead, define the element and
 tell Vue's compiler it is a custom element:
 
@@ -50,7 +50,7 @@ tell Vue's compiler it is a custom element:
 vue({
 	template: {
 		compilerOptions: {
-			isCustomElement: (tag) => tag === 'webitel-chat',
+			isCustomElement: (tag) => tag === 'webitel-widget',
 		},
 	},
 });
