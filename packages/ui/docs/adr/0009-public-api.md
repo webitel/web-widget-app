@@ -29,7 +29,9 @@ The widget sits on `@webitel/web-widget-core`, whose real API differs:
 
 - **`init(options)`** (exported by both builds) covers only this version's
   scope, where visitors are guests: `baseUrl`, `channelId`, `issuer` and an
-  optional `recaptchaSiteKey`. It creates the core client with
+  optional `recaptchaSiteKey`, plus `loadFonts` (default `true`; `false` turns the
+  site script's fonts off, see [0007](0007-fonts-as-separate-files-next-to-the-script.md)).
+  It creates the core client with
   `auth: { issuer }` (core makes and keeps a guest ID and gets its token with
   that issuer) and, given a site key, core's reCAPTCHA provider; adds
   `<webitel-widget>` to `document.body` and connects. It returns

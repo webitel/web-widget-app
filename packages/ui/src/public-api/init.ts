@@ -3,6 +3,7 @@ import {
 	createRecaptchaProvider,
 	type WebWidgetClient,
 } from '@webitel/web-widget-core';
+import { setLoadFonts } from '../fonts/install-fonts';
 import {
 	defineWebitelWidget,
 	WEBITEL_WIDGET_TAG,
@@ -18,6 +19,8 @@ export type WebitelWidgetOptions = {
 	issuer: string;
 	/** reCAPTCHA site key, if the Application requires a captcha before issuing a guest token. */
 	recaptchaSiteKey?: string;
+	/** Load the widget's own fonts (site script). `false`: none is declared or downloaded, and text uses the browser's default sans-serif. Default `true`. */
+	loadFonts?: boolean;
 };
 
 export type WebitelWidget = {
@@ -39,7 +42,10 @@ export const init = ({
 	channelId,
 	issuer,
 	recaptchaSiteKey,
+	loadFonts = true,
 }: WebitelWidgetOptions): WebitelWidget => {
+	// [Claude] Before the element is added: it declares the fonts when it mounts.
+	setLoadFonts(loadFonts);
 	defineWebitelWidget();
 	const client = createClient({
 		baseUrl,

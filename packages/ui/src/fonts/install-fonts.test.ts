@@ -5,7 +5,7 @@ import {
 	MONTSERRAT_FAMILY,
 	WORK_SANS_FAMILY,
 } from './font-faces';
-import { installFonts } from './install-fonts';
+import { installFonts, setLoadFonts } from './install-fonts';
 
 const BASE_URL = 'https://widget.example/widget/1.0.0/fonts/';
 
@@ -55,6 +55,16 @@ describe('installFonts', () => {
 
 	it('declares nothing when the site provides the fonts itself (npm package)', () => {
 		installFonts(null);
+
+		expect(
+			document.head.querySelector('style[data-webitel-widget-fonts]'),
+		).toBeNull();
+	});
+
+	it('loads no fonts when loadFonts is false', () => {
+		setLoadFonts(false);
+		installFonts(BASE_URL);
+		setLoadFonts(true);
 
 		expect(
 			document.head.querySelector('style[data-webitel-widget-fonts]'),
