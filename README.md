@@ -50,6 +50,7 @@ One call creates a guest client, adds `<webitel-web-widget>` to the page and con
 		channelId: 'your-widget-channel',
 		issuer: 'https://example.com',
 		recaptchaSiteKey: 'your-site-key', // optional
+		loadFonts: false, // optional: the browser's default sans-serif instead of the widget's fonts
 	});
 
 	widget.ready.catch((error) => console.error(error.code));
