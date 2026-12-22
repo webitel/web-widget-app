@@ -1,4 +1,11 @@
-import { delay, HttpResponse, http, type WebSocketHandler, ws } from 'msw';
+import {
+	delay,
+	HttpResponse,
+	http,
+	type RequestHandler,
+	type WebSocketHandler,
+	ws,
+} from 'msw';
 
 export const MOCK_BASE_URL = 'https://fake.webitel.local';
 
@@ -174,6 +181,8 @@ const historyMessage = ({ version, revisions, ...message }: MockMessage) => {
 	};
 };
 let threadExists = false;
+// who is in the thread now: the guest joins with the first message
+const threadMembers = new Set<Peer>();
 let seq = 0;
 let cursor = 0;
 
@@ -182,6 +191,16 @@ let cursor = 0;
 const fileNameByUploadId = new Map<string, string>();
 const urlByFileId = new Map<string, string>();
 let lastFileId = 0;
+
+// the operator's delayed answers, dropped on reset
+const timers = new Set<ReturnType<typeof setTimeout>>();
+const later = (callback: () => void, ms: number) => {
+	const timer = setTimeout(() => {
+		timers.delete(timer);
+		callback();
+	}, ms);
+	timers.add(timer);
+};
 
 const im = ws.link(`${MOCK_BASE_URL.replace(/^http/, 'ws')}/im/ws`);
 
@@ -193,6 +212,13 @@ const envelope = (payload: object) =>
 	});
 
 const broadcast = (payload: object) => im.broadcast(envelope(payload));
+
+const mockThread = () => ({
+	id: THREAD_ID,
+	members: [
+		...threadMembers,
+	],
+});
 
 const findMessage = (id: string) =>
 	messages.find((item) => item.message.id === id)?.message;
@@ -248,7 +274,7 @@ const addMessage = (
 };
 
 const replyTo = (message: MockMessage) => {
-	setTimeout(() => {
+	later(() => {
 		broadcast({
 			message_status_event: {
 				thread_id: THREAD_ID,
@@ -258,7 +284,7 @@ const replyTo = (message: MockMessage) => {
 			},
 		});
 	}, 600);
-	setTimeout(() => {
+	later(() => {
 		broadcast({
 			typing_event: {
 				thread_id: THREAD_ID,
@@ -267,7 +293,7 @@ const replyTo = (message: MockMessage) => {
 			},
 		});
 	}, 800);
-	setTimeout(
+	later(
 		() => addMessage(operator, `Echo: ${message.body || message.type}`),
 		2000,
 	);
@@ -282,7 +308,7 @@ const sent = async (
 	if (!threadExists) {
 		threadExists = true;
 		memberEvent(client, 'joined');
-		setTimeout(operatorJoins, 300);
+		later(operatorJoins, 300);
 	}
 	const message = addMessage(client, content, sendId, replyToId);
 	replyTo(message);
@@ -295,6 +321,11 @@ const sent = async (
 };
 
 const memberEvent = (peer: Peer, action: 'joined' | 'left') => {
+	if (action === 'joined') {
+		threadMembers.add(peer);
+	} else {
+		threadMembers.delete(peer);
+	}
 	cursor += 1;
 	broadcast({
 		[action === 'joined' ? 'member_added_event' : 'member_left_event']: {
@@ -308,6 +339,20 @@ const memberEvent = (peer: Peer, action: 'joined' | 'left') => {
 		},
 	});
 };
+
+// Back to a guest with no thread yet, for tests that each start fresh.
+export function resetMockServer(): void {
+	for (const timer of timers) clearTimeout(timer);
+	timers.clear();
+	messages.length = 0;
+	tokens = 0;
+	threadExists = false;
+	threadMembers.clear();
+	seq = 0;
+	cursor = 0;
+	fileNameByUploadId.clear();
+	urlByFileId.clear();
+}
 
 export function operatorJoins(): void {
 	memberEvent(operator, 'joined');
@@ -396,7 +441,7 @@ const socketHandler: WebSocketHandler = im.addEventListener(
 	},
 );
 
-export const handlers = [
+export const handlers: Array<RequestHandler | WebSocketHandler> = [
 	socketHandler,
 
 	http.post<never, TokenBody>(
@@ -433,13 +478,16 @@ export const handlers = [
 		return HttpResponse.json({
 			items: threadExists
 				? [
-						{
-							id: THREAD_ID,
-						},
+						mockThread(),
 					]
 				: [],
 			updates_cursor: String(cursor),
 		});
+	}),
+
+	http.get(`${MOCK_BASE_URL}/v1/threads/:threadId`, async () => {
+		await delay(100);
+		return HttpResponse.json(mockThread());
 	}),
 
 	http.get(`${MOCK_BASE_URL}/v1/:threadId/messages`, async () => {
@@ -715,7 +763,7 @@ export const handlers = [
 					callback_data,
 				};
 			}
-			setTimeout(() => addMessage(operator, `You pressed ${button_code}`), 500);
+			later(() => addMessage(operator, `You pressed ${button_code}`), 500);
 			return HttpResponse.json({
 				in_reply_to: params.id,
 				button_code,

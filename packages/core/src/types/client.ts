@@ -3,7 +3,7 @@ import type {
 	MessageSendContactParams,
 	MessageSendLocationParams,
 	MessageSendParams,
-	MessageUploadedFile,
+	MessageUploadOptions,
 } from '@webitel/chat-web-sdk';
 import type { WidgetError } from '../shared/errors';
 import type { AuthProvider, CaptchaOptions, IdentityAuth } from './auth';
@@ -50,26 +50,12 @@ export type ClientEvents = {
 	reset: undefined;
 };
 
-export interface UploadProgress {
-	loaded: number;
-	total: number | undefined;
-}
-
-export interface UploadOptions {
-	onProgress?: (progress: UploadProgress) => void;
-	signal?: AbortSignal;
-}
-
-export interface FilesApi {
-	// The returned file goes to send({ attachments: { type, uploaded: [file] } }).
-	upload(file: File, options?: UploadOptions): Promise<MessageUploadedFile>;
-}
-
 export interface MessagesApi {
-	send(params: MessageSendParams): Promise<void>;
+	// upload: progress and cancel of the files given in attachments.files
+	send(params: MessageSendParams, upload?: MessageUploadOptions): Promise<void>;
 	sendLocation(params: MessageSendLocationParams): Promise<void>;
 	sendContact(params: MessageSendContactParams): Promise<void>;
-	retry(id: string): Promise<void>;
+	retry(id: string, upload?: MessageUploadOptions): Promise<void>;
 	edit(id: string, text: string): Promise<void>;
 	delete(id: string): Promise<void>;
 	revisions(id: string): Promise<MessageRevision[]>;
@@ -98,7 +84,6 @@ export interface VariablesApi {
 export interface WebWidgetClient {
 	readonly connectionState: ConnectionState;
 	readonly messages: MessagesApi;
-	readonly files: FilesApi;
 	readonly variables: VariablesApi;
 	readonly reactions: ReactionsApi;
 	readonly typing: TypingApi;
