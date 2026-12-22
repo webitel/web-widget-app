@@ -76,14 +76,14 @@ function createMemoryStorage(): KeyValueStorage {
 	};
 }
 
-function openClient(captchaToken?: string) {
+function openClient(captchaToken?: string, storage = createMemoryStorage()) {
 	const client = createClient({
 		baseUrl: MOCK_BASE_URL,
 		channelId: 'test-channel',
 		auth: {
 			issuer: 'https://test.webitel.local',
 		},
-		storage: createMemoryStorage(),
+		storage,
 		...(captchaToken && {
 			captcha: {
 				provider: {
@@ -511,4 +511,207 @@ describe('client on the mocks', () => {
 			code: WidgetErrorCode.Network,
 		});
 	});
+
+	describe('login', () => {
+		const JWT = 'customer-jwt';
+
+		it('links the guest and goes on as the customer in the same thread', async () => {
+			const client = await startChat();
+			await waitFor(() => client.getSnapshot().messages[0]?.seq !== undefined);
+			const errors: unknown[] = [];
+			client.on('error', (error) => errors.push(error));
+
+			await client.login(JWT);
+
+			const [link] = requests('POST', '/v1/account/link');
+			const [token] = requests('POST', '/v1/auth/token');
+			expect(link?.headers.get('X-Webitel-Access')).toBe(JWT);
+			expect(link?.headers.get('X-Webitel-Client')).toBe('test-channel');
+			expect(link?.headers.get('X-Webitel-Device')).toBe(
+				token?.headers.get('X-Webitel-Device'),
+			);
+			expect(JSON.parse(link?.body ?? '{}')).toEqual({
+				guest_access_token: 'mock-access-1',
+			});
+
+			await waitFor(() => client.connectionState === 'connected');
+			expect(client.getSnapshot().threadId).toBe('thread-1');
+			expect(
+				requests('GET', '/v1/threads').at(-1)?.headers.get('X-Webitel-Access'),
+			).toBe(JWT);
+
+			await client.messages.send({
+				body: 'As the customer',
+			});
+			expect(
+				requests('POST', '/v1/messages/text')
+					.at(-1)
+					?.headers.get('X-Webitel-Access'),
+			).toBe(JWT);
+			expect(requests('POST', '/v1/auth/token')).toHaveLength(1);
+			expect(errors).toEqual([]);
+		});
+
+		it('moves another tab of the guest over to the customer', async () => {
+			const storage = createMemoryStorage();
+			const first = openClient(undefined, storage);
+			await first.connect();
+			await first.messages.send({
+				body: 'Hello',
+			});
+			const second = openClient(undefined, storage);
+			await second.connect();
+			await waitFor(() => second.getSnapshot().threadId === 'thread-1');
+
+			await first.login(JWT);
+
+			await waitFor(
+				() =>
+					second.connectionState === 'connected' &&
+					second.getSnapshot().threadId === 'thread-1',
+			);
+			await second.messages.send({
+				body: 'From the other tab',
+			});
+			expect(
+				requests('POST', '/v1/messages/text')
+					.at(-1)
+					?.headers.get('X-Webitel-Access'),
+			).toBe(JWT);
+			expect(requests('POST', '/v1/auth/token')).toHaveLength(1);
+		});
+
+		it('logs in while the chat is still loading', async () => {
+			const storage = createMemoryStorage();
+			const first = openClient(undefined, storage);
+			await first.connect();
+			await first.messages.send({
+				body: 'Hello',
+			});
+			const second = openClient(undefined, storage);
+
+			const connecting = second.connect();
+			await second.login(JWT);
+			await connecting;
+
+			await waitFor(
+				() =>
+					second.connectionState === 'connected' &&
+					second.getSnapshot().messages.length > 0,
+			);
+			expect(second.getSnapshot().threadId).toBe('thread-1');
+			expect(
+				second
+					.getSnapshot()
+					.messages.filter((message) => message.body === 'Hello'),
+			).toHaveLength(1);
+		});
+
+		it('keeps the chat on a fresh token of the same customer', async () => {
+			const client = await startChat();
+			await client.login(jwt('alice', 1));
+			await waitFor(() => client.connectionState === 'connected');
+			const loads = requests('GET', '/v1/threads').length;
+
+			await client.login(jwt('alice', 2));
+			await client.messages.send({
+				body: 'With the fresh token',
+			});
+
+			expect(requests('GET', '/v1/threads')).toHaveLength(loads);
+			expect(client.connectionState).toBe('connected');
+			expect(
+				requests('POST', '/v1/messages/text')
+					.at(-1)
+					?.headers.get('X-Webitel-Access'),
+			).toBe(jwt('alice', 2));
+		});
+
+		it("loads another customer's chat", async () => {
+			const client = await startChat();
+			await client.login(jwt('alice', 1));
+			await waitFor(() => client.connectionState === 'connected');
+			const loads = requests('GET', '/v1/threads').length;
+
+			await client.login(jwt('bob', 1));
+
+			expect(requests('GET', '/v1/threads')).toHaveLength(loads + 1);
+			expect(
+				requests('GET', '/v1/threads').at(-1)?.headers.get('X-Webitel-Access'),
+			).toBe(jwt('bob', 1));
+			expect(requests('POST', '/v1/account/link')).toHaveLength(1);
+		});
+
+		it('skips the link when no guest was created yet', async () => {
+			const client = openClient();
+
+			await client.login(JWT);
+			await client.connect();
+
+			expect(requests('POST', '/v1/account/link')).toHaveLength(0);
+			expect(requests('POST', '/v1/auth/token')).toHaveLength(0);
+			expect(
+				requests('GET', '/v1/threads')[0]?.headers.get('X-Webitel-Access'),
+			).toBe(JWT);
+		});
+
+		it('only replaces the token on a second login', async () => {
+			const client = await startChat();
+			await client.login(JWT);
+
+			await client.login('fresh-customer-jwt');
+			await waitFor(() => client.connectionState === 'connected');
+			await client.messages.send({
+				body: 'With the fresh token',
+			});
+
+			expect(requests('POST', '/v1/account/link')).toHaveLength(1);
+			expect(
+				requests('POST', '/v1/messages/text')
+					.at(-1)
+					?.headers.get('X-Webitel-Access'),
+			).toBe('fresh-customer-jwt');
+		});
+
+		it('stays the guest when the link fails', async () => {
+			const client = await startChat();
+			server.use(
+				http.post(
+					`${MOCK_BASE_URL}/v1/account/link`,
+					() =>
+						new HttpResponse(null, {
+							status: 401,
+						}),
+				),
+			);
+
+			const error = await client.login(JWT).catch((cause: unknown) => cause);
+			await client.messages.send({
+				body: 'Still the guest',
+			});
+
+			expect(error).toMatchObject({
+				code: WidgetErrorCode.Auth,
+				status: 401,
+			});
+			expect(
+				requests('POST', '/v1/messages/text')
+					.at(-1)
+					?.headers.get('X-Webitel-Access'),
+			).toBe('mock-access-1');
+		});
+	});
 });
+
+function jwt(sub: string, issued: number): string {
+	const payload = btoa(
+		JSON.stringify({
+			sub,
+			iat: issued,
+		}),
+	)
+		.replace(/=+$/, '')
+		.replace(/\+/g, '-')
+		.replace(/\//g, '_');
+	return `e30.${payload}.signature`;
+}

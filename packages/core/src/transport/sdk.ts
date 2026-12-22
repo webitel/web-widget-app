@@ -35,11 +35,11 @@ export function createSdk(options: SdkOptions): Sdk {
 		// it takes the guest's token
 		mediaUrl: '/im/media',
 		accessToken: () => options.token.getToken(),
+		clientId: options.clientId,
 	});
 	const axios = config.axiosInstance;
 
 	axios.interceptors.request.use((request) => {
-		request.headers['X-Webitel-Client'] = options.clientId;
 		request.headers['X-Webitel-Device'] = options.deviceId();
 		return request;
 	});

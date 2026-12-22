@@ -35,6 +35,7 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 	let thread: IThread | undefined;
 	let timeline: IThreadTimeline | undefined;
 	let loading: Promise<void> | undefined;
+	let resets = 0;
 	// the guest's first message, shown until its thread exists
 	let first: ChatMessage | undefined;
 	let starting: Promise<void> | undefined;
@@ -202,20 +203,24 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 			});
 		},
 		load() {
-			loading ??= (async () => {
+			if (loading) return loading;
+			const resetsBefore = resets;
+			loading = (async () => {
 				await session.identify();
 				const { items } = await sdk.threads.fetchThreads({
 					size: 1,
 				});
+				if (resets !== resetsBefore) return;
 				if (items[0]) await attach(items[0]);
 				else publish();
 			})().catch((error: unknown) => {
-				loading = undefined;
+				if (resets === resetsBefore) loading = undefined;
 				throw error;
 			});
 			return loading;
 		},
 		reset() {
+			resets += 1;
 			timeline?.dispose();
 			timeline = undefined;
 			thread = undefined;

@@ -31,7 +31,13 @@ await client.messages.send({ body: 'Hello' });
 defineWebitelChat();
 document.querySelector('webitel-chat').client = client;
 
-// when the client logs out on the site
+// when the client logs in on the site, with a JWT from the site's identity
+// provider: the guest's chat becomes theirs. The widget can't refresh this
+// token, so call login again with a fresh one before it expires, on every
+// page load, and after an auth error (then connect again)
+await client.login(customerJwt);
+
+// when the client logs out on the site: the stored token is removed
 client.reset();
 ```
 

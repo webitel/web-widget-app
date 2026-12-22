@@ -12,6 +12,8 @@ export const MOCK_BASE_URL = 'https://fake.webitel.local';
 const THREAD_ID = 'thread-1';
 
 let tokens = 0;
+let customerToken: string | undefined;
+const linkedGuestTokens = new Set<string>();
 
 const client = {
 	id: 'member-client',
@@ -109,7 +111,7 @@ interface MockRevision {
 }
 
 interface MockContent {
-	type: 'text' | 'location' | 'contact' | 'document';
+	type: 'text' | 'location' | 'contact' | 'document' | 'system';
 	body: string;
 	documents?: Array<{
 		id: string;
@@ -126,6 +128,10 @@ interface MockContent {
 		email?: string | undefined;
 	};
 	interactive?: object;
+	system?: {
+		type: string;
+		metadata?: object;
+	};
 }
 
 interface MockQuote {
@@ -346,6 +352,9 @@ export function resetMockServer(): void {
 	timers.clear();
 	messages.length = 0;
 	tokens = 0;
+	customerToken = undefined;
+	linkedGuestTokens.clear();
+	client.contact.name = 'You';
 	threadExists = false;
 	threadMembers.clear();
 	seq = 0;
@@ -428,7 +437,24 @@ const socketHandler: WebSocketHandler = im.addEventListener(
 	({ client: connection }) => {
 		connection.addEventListener('message', (event) => {
 			const frame = JSON.parse(String(event.data));
-			if (!frame['x-webitel-access']) return;
+			const access = frame['x-webitel-access'];
+			if (!access) return;
+			const refused =
+				linkedGuestTokens.has(access) ||
+				(access === customerToken && !frame['x-webitel-client']);
+			if (refused) {
+				connection.send(
+					envelope({
+						disconnected_event: {
+							code: 401,
+							reason: '401_unauthorized',
+							status: 'UNAUTHORIZED',
+						},
+					}),
+				);
+				connection.close(1008, 'unauthorized');
+				return;
+			}
 			connection.send(
 				envelope({
 					connected_event: {
@@ -441,8 +467,74 @@ const socketHandler: WebSocketHandler = im.addEventListener(
 	},
 );
 
+const linkGuest = (customer: string, guestToken: string) => {
+	customerToken = customer;
+	linkedGuestTokens.add(guestToken);
+	client.contact.name = 'Customer';
+	if (threadExists) {
+		addMessage(client, {
+			type: 'system',
+			body: 'Anonymous user logged in as Customer',
+			system: {
+				type: 'identity_linked',
+			},
+		});
+	}
+	for (const connection of im.clients) {
+		connection.send(
+			envelope({
+				disconnected_event: {
+					code: 401,
+					reason: 'identity_linked',
+					status: 'IDENTITY_LINKED',
+				},
+			}),
+		);
+		connection.close(4001, 'identity linked');
+	}
+};
+
 export const handlers: Array<RequestHandler | WebSocketHandler> = [
 	socketHandler,
+
+	http.post<
+		never,
+		{
+			guest_access_token?: string;
+		}
+	>(`${MOCK_BASE_URL}/v1/account/link`, async ({ request }) => {
+		const customer = request.headers.get('X-Webitel-Access');
+		const { guest_access_token: guestToken } = await request.json();
+		await delay(100);
+		const known =
+			guestToken?.startsWith('mock-access-') &&
+			!linkedGuestTokens.has(guestToken);
+		if (
+			!customer ||
+			!guestToken ||
+			!known ||
+			!request.headers.get('X-Webitel-Client')
+		) {
+			return HttpResponse.json(
+				{
+					code: 401,
+					detail: 'cannot link this guest',
+				},
+				{
+					status: 401,
+				},
+			);
+		}
+		linkGuest(customer, guestToken);
+		return HttpResponse.json({
+			source: {
+				contact_id: 'contact-guest',
+			},
+			target: {
+				contact_id: client.contact.id,
+			},
+		});
+	}),
 
 	http.post<never, TokenBody>(
 		`${MOCK_BASE_URL}/v1/auth/token`,

@@ -1,4 +1,5 @@
 import { createAuthApi } from './api/auth';
+import { createLinkGuest } from './api/link';
 import { createTokenSource } from './auth';
 import { createChatFeature } from './features/chat';
 import type { FeatureContext } from './features/types';
@@ -62,6 +63,12 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		captcha: options.captcha,
 	});
 
+	const linkGuest = createLinkGuest({
+		baseUrl: options.baseUrl,
+		clientId: options.channelId,
+		deviceId: () => getDeviceId(storage),
+	});
+
 	const session = createSession(
 		async () => (await sdk.account.getAccount()).contact,
 	);
@@ -69,8 +76,10 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 	const socket = createSocket({
 		baseUrl: options.baseUrl,
 		url: options.socketUrl,
+		clientId: options.channelId,
 		token: tokens,
 		serviceConfig: sdk.config,
+		onIdentityLinked: () => tokens.guestLinked(),
 		onUnknown: (name, payload) =>
 			emitter.emit('unknown', {
 				name,
@@ -105,6 +114,20 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 	};
 	tabs.onReset(resetLocal);
 
+	const reloadAsCustomer = async () => {
+		chat.reset();
+		store.setState(() => initialChatState);
+		if (connectionState === 'idle' || connectionState === 'disconnected') {
+			return;
+		}
+		socket.restart();
+		await socket.connect();
+		await chat.load();
+	};
+	tabs.onLogin(() => {
+		reloadAsCustomer().catch(ctx.report);
+	});
+
 	return {
 		get connectionState() {
 			return connectionState;
@@ -126,6 +149,15 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		disconnect() {
 			socket.disconnect();
 			tokens.stop();
+		},
+		async login(token) {
+			const result = await tokens.login(token, (guest) =>
+				linkGuest(token, guest),
+			);
+			// an open socket stays authorized; the next connect takes the new token
+			if (result === 'renewed') return;
+			tabs.announceLogin();
+			await reloadAsCustomer();
 		},
 		reset() {
 			storage.clear();

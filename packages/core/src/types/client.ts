@@ -90,6 +90,12 @@ export interface WebWidgetClient {
 	readonly interactive: InteractiveApi;
 	connect(): Promise<void>;
 	disconnect(): void;
+	// The site's customer logged in: their token (a JWT from the site's identity
+	// provider) replaces the guest's, and the guest's chat becomes theirs. The
+	// widget can't refresh this token: call login again with a fresh one before
+	// it expires, and on every page load. After an auth error, call login and
+	// then connect. Another customer's token loads that customer's chat.
+	login(token: string): Promise<void>;
 	reset(): void;
 	getSnapshot(): ChatState;
 	subscribe(listener: () => void): () => void;
