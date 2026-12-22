@@ -1,5 +1,5 @@
 <template>
-  <div class="webitel-chat">
+  <div class="webitel-widget">
     <!-- [Claude] Placeholder until the launcher and the window shell are built. -->
     <wt-button>Chat</wt-button>
   </div>
@@ -28,7 +28,7 @@ provideWidgetClient(toRef(props, 'client'));
 </script>
 
 <style>
-.webitel-chat {
+.webitel-widget {
   position: fixed;
   right: var(--spacing-md);
   bottom: var(--spacing-md);
