@@ -23,7 +23,7 @@ WEB-25 asks for two deliveries: an npm package and "one script for the site".
 `vite.config.ts` builds the same sources twice:
 
 - **npm** (`vite build`): `dist/index.js`, core external.
-- **site script** (`vite build --mode script`): `dist/script/webitel-widget.js`
+- **site script** (`vite build --mode script`): `dist/script/webitel-web-widget.js`
   from `src/script.ts`, which re-exports core and the widget, so nothing is
   external. The `unpkg` and `jsdelivr` fields in `package.json` point to it.
 

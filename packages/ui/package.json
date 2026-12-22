@@ -17,8 +17,8 @@
 		},
 		"./fonts.css": "./dist/assets/fonts.css"
 	},
-	"unpkg": "./dist/script/webitel-widget.js",
-	"jsdelivr": "./dist/script/webitel-widget.js",
+	"unpkg": "./dist/script/webitel-web-widget.js",
+	"jsdelivr": "./dist/script/webitel-web-widget.js",
 	"files": [
 		"dist",
 		"!dist/**/.vite"

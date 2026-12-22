@@ -10,7 +10,7 @@ the fonts load from the `fonts/` folder next to it, so nothing else is needed.
 		<!-- the site's own content -->
 
 		<script type="module">
-			import { init, WebitelChatEvent } from 'https://widget.example.com/webitel-widget/webitel-widget.js';
+			import { init, WebitelWebWidgetEvent } from 'https://widget.example.com/webitel-web-widget/webitel-web-widget.js';
 
 			const widget = init({
 				baseUrl: 'https://example.webitel.com',
@@ -21,7 +21,7 @@ the fonts load from the `fonts/` folder next to it, so nothing else is needed.
 
 			widget.ready.catch((error) => console.error('Chat is unavailable:', error.code));
 
-			widget.element.addEventListener(WebitelChatEvent.UNREAD, (event) => {
+			widget.element.addEventListener(WebitelWebWidgetEvent.UNREAD, (event) => {
 				document.title = event.detail.count ? `(${event.detail.count}) My site` : 'My site';
 			});
 		</script>
@@ -36,7 +36,7 @@ takes `<html lang>` (here `uk`), then the browser's languages, then English.
 
 | When | What |
 |---|---|
-| page load | `webitel-widget.js`; for a language other than English, also PrimeVue's texts for it (about 2 KB) |
+| page load | `webitel-web-widget.js`; for a language other than English, also PrimeVue's texts for it (about 2 KB) |
 | first open of the chat window | the window's chunk, from the same folder |
 | when widget text first appears | the font files it needs, from `fonts/` next to the script |
 

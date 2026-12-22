@@ -15,7 +15,7 @@ export const MONTSERRAT_FAMILY = 'Webitel Montserrat';
 export const WORK_SANS_FAMILY = 'Webitel Work Sans';
 
 // [Claude] Where the Vite dev server serves the files from node_modules (build/vite-plugins/widget-fonts.ts).
-export const FONTS_DEV_PATH = '/@webitel-widget-fonts';
+export const FONTS_DEV_PATH = '/@webitel-web-widget-fonts';
 
 // [Claude] Copied from the @fontsource CSS, so the ranges match the files.
 const UNICODE_RANGES = {

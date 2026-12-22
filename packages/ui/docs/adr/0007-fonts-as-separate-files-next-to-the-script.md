@@ -47,7 +47,7 @@ Accepted. Approach discussed with the team lead.
   - **npm package**: the entry `@webitel/web-widget-ui/fonts.css` with relative
     URLs. The site imports it once and its bundler serves the files from the
     site's own domain. The npm build declares nothing itself;
-  - **dev server**: served from `node_modules` at `/@webitel-widget-fonts/`.
+  - **dev server**: served from `node_modules` at `/@webitel-web-widget-fonts/`.
 - `@font-face` rules go on the page, not in the shadow root, where browsers
   don't reliably load them.
 

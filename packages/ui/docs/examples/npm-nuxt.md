@@ -16,7 +16,7 @@ export default defineNuxtConfig({
 ```
 
 ```ts
-// plugins/webitel-widget.client.ts: `.client` keeps it out of server rendering
+// plugins/webitel-web-widget.client.ts: `.client` keeps it out of server rendering
 import { init } from '@webitel/web-widget-ui';
 
 export default defineNuxtPlugin(() => {
