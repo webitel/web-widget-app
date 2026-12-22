@@ -1,7 +1,7 @@
 import { createAuthApi } from './api/auth';
+import { createLinkGuest } from './api/link';
 import { createTokenSource } from './auth';
 import { createChatFeature } from './features/chat';
-import { createFilesFeature } from './features/files';
 import type { FeatureContext } from './features/types';
 import { createTypingFeature } from './features/typing';
 import { createVariablesFeature } from './features/variables';
@@ -14,7 +14,6 @@ import { createTabChannel } from './shared/tab-channel';
 import { createTabLock } from './shared/tab-lock';
 import { initialChatState } from './store/chat';
 import { createStore } from './store/create-store';
-import { createHttpClient } from './transport/http';
 import { createSdk } from './transport/sdk';
 import { createSocket } from './transport/socket';
 import type {
@@ -42,24 +41,6 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		emitter.emit('connection', next);
 	};
 
-	const http = createHttpClient({
-		baseUrl: options.baseUrl,
-		clientId: options.channelId,
-		deviceId: () => getDeviceId(storage),
-		token: {
-			getToken: () => tokens.getToken(),
-			invalidate: () => tokens.invalidate(),
-		},
-		...(options.captcha && {
-			captcha: options.captcha,
-		}),
-	});
-
-	const auth = createAuthApi({
-		http,
-		clientId: options.channelId,
-	});
-
 	const tokens = createTokenSource({
 		auth: options.auth,
 		storage,
@@ -75,6 +56,19 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		token: tokens,
 	});
 
+	const auth = createAuthApi({
+		account: sdk.account,
+		clientId: options.channelId,
+		deviceId: () => getDeviceId(storage),
+		captcha: options.captcha,
+	});
+
+	const linkGuest = createLinkGuest({
+		baseUrl: options.baseUrl,
+		clientId: options.channelId,
+		deviceId: () => getDeviceId(storage),
+	});
+
 	const session = createSession(
 		async () => (await sdk.account.getAccount()).contact,
 	);
@@ -82,8 +76,10 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 	const socket = createSocket({
 		baseUrl: options.baseUrl,
 		url: options.socketUrl,
+		clientId: options.channelId,
 		token: tokens,
 		serviceConfig: sdk.config,
+		onIdentityLinked: () => tokens.guestLinked(),
 		onUnknown: (name, payload) =>
 			emitter.emit('unknown', {
 				name,
@@ -102,10 +98,7 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		socket,
 	};
 
-	// the media endpoint is at the host root, like the socket, not under baseUrl
-	const mediaUrl = `${new URL(options.baseUrl).origin}/im/media`;
-	const files = createFilesFeature(http, mediaUrl);
-	const chat = createChatFeature(ctx, files);
+	const chat = createChatFeature(ctx);
 	const variables = createVariablesFeature(ctx);
 	const typing = createTypingFeature(ctx);
 
@@ -121,12 +114,25 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 	};
 	tabs.onReset(resetLocal);
 
+	const reloadAsCustomer = async () => {
+		chat.reset();
+		store.setState(() => initialChatState);
+		if (connectionState === 'idle' || connectionState === 'disconnected') {
+			return;
+		}
+		socket.restart();
+		await socket.connect();
+		await chat.load();
+	};
+	tabs.onLogin(() => {
+		reloadAsCustomer().catch(ctx.report);
+	});
+
 	return {
 		get connectionState() {
 			return connectionState;
 		},
 		messages: chat.messages,
-		files,
 		variables,
 		reactions: {
 			set: chat.react,
@@ -143,6 +149,15 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		disconnect() {
 			socket.disconnect();
 			tokens.stop();
+		},
+		async login(token) {
+			const result = await tokens.login(token, (guest) =>
+				linkGuest(token, guest),
+			);
+			// an open socket stays authorized; the next connect takes the new token
+			if (result === 'renewed') return;
+			tabs.announceLogin();
+			await reloadAsCustomer();
 		},
 		reset() {
 			storage.clear();

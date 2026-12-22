@@ -6,13 +6,12 @@ import {
 	type IThread,
 	type IThreadMember,
 	type IThreadTimeline,
-	type MessageSendParams,
 	type SocketMemberAddedEventPayload,
 	toChatMessage,
 } from '@webitel/chat-web-sdk';
 import { toWidgetError, WidgetError } from '../../shared/errors';
 import { WidgetErrorCode } from '../../shared/types';
-import type { FilesApi, MessagesApi } from '../../types/client';
+import type { MessagesApi } from '../../types/client';
 import type { FeatureContext } from '../types';
 import { startThread } from './start-thread';
 import {
@@ -31,18 +30,15 @@ export interface ChatFeature {
 	reset(): void;
 }
 
-export function createChatFeature(
-	ctx: FeatureContext,
-	files: FilesApi,
-): ChatFeature {
+export function createChatFeature(ctx: FeatureContext): ChatFeature {
 	const { sdk, store, session, socket, emitter, report } = ctx;
 	let thread: IThread | undefined;
 	let timeline: IThreadTimeline | undefined;
 	let loading: Promise<void> | undefined;
+	let resets = 0;
 	// the guest's first message, shown until its thread exists
 	let first: ChatMessage | undefined;
 	let starting: Promise<void> | undefined;
-	let reading: Promise<void> | undefined;
 	// every member seen, so one who left is still named
 	const members = new Map<string, IThreadMember>();
 
@@ -121,38 +117,6 @@ export function createChatFeature(
 		);
 	};
 
-	// Files given to send are uploaded here first, and the message is sent
-	// with the uploaded files instead.
-	async function uploadAttachedFiles(
-		params: MessageSendParams,
-	): Promise<MessageSendParams> {
-		const attachments = params.attachments;
-		if (!attachments?.files) {
-			return params;
-		}
-
-		let fileList: readonly File[];
-		if (attachments.files instanceof File) {
-			fileList = [
-				attachments.files,
-			];
-		} else {
-			fileList = attachments.files;
-		}
-
-		const uploaded = await Promise.all(
-			fileList.map((file) => files.upload(file)),
-		);
-
-		return {
-			...params,
-			attachments: {
-				type: attachments.type,
-				uploaded,
-			},
-		};
-	}
-
 	socket.client.onMessage(ChatsSocketMessage.ThreadMessage, (payload) => {
 		const message = payload as ISocketMessage;
 		// the first message comes before its thread is attached
@@ -174,15 +138,13 @@ export function createChatFeature(
 
 	return {
 		messages: {
-			async send(params) {
+			async send(params, upload) {
 				const body = params.body?.trim();
 				if (!body && !params.attachments) return;
 				// later messages wait for the thread the first one starts
 				if (starting) await starting.catch(() => {});
-				if (timeline) {
-					const ready = await uploadAttachedFiles(params);
-					return timeline.send(ready);
-				}
+				// the timeline uploads the files of a send first
+				if (timeline) return timeline.send(params, upload);
 				if (!body || params.attachments) requireTimeline();
 				starting = sendFirst(pendingMessage(body ?? '')).finally(() => {
 					starting = undefined;
@@ -191,9 +153,9 @@ export function createChatFeature(
 			},
 			sendLocation: (params) => requireTimeline().sendLocation(params),
 			sendContact: (params) => requireTimeline().sendContact(params),
-			async retry(id) {
+			async retry(id, upload) {
 				if (first?.id === id) return sendFirst(pendingMessage(first.body));
-				return requireTimeline().retry(id);
+				return requireTimeline().retry(id, upload);
 			},
 			edit: (id, body) => requireTimeline().edit(id, body.trim()),
 			async delete(id) {
@@ -215,16 +177,9 @@ export function createChatFeature(
 			},
 			revisions: (id) => sdk.messages.fetchMessageRevisions(id),
 			loadOlder: async () => timeline?.loadOlder(),
-			// the server fails a read it already has: only a newer message is marked,
-			// and a failed read is not shown but tried again with the next message
+			// a failed read is not shown: the next message reads the thread again
 			markRead() {
-				if (!timeline || reading || !hasUnread(timeline)) return;
-				reading = timeline
-					.markRead()
-					.catch(() => {})
-					.finally(() => {
-						reading = undefined;
-					});
+				timeline?.markRead().catch(() => {});
 			},
 		},
 		react: (messageId, emoji) => requireTimeline().react(messageId, emoji),
@@ -248,33 +203,30 @@ export function createChatFeature(
 			});
 		},
 		load() {
-			loading ??= (async () => {
+			if (loading) return loading;
+			const resetsBefore = resets;
+			loading = (async () => {
 				await session.identify();
 				const { items } = await sdk.threads.fetchThreads({
 					size: 1,
 				});
+				if (resets !== resetsBefore) return;
 				if (items[0]) await attach(items[0]);
 				else publish();
 			})().catch((error: unknown) => {
-				loading = undefined;
+				if (resets === resetsBefore) loading = undefined;
 				throw error;
 			});
 			return loading;
 		},
 		reset() {
+			resets += 1;
 			timeline?.dispose();
 			timeline = undefined;
 			thread = undefined;
 			first = undefined;
 			loading = undefined;
-			reading = undefined;
 			members.clear();
 		},
 	};
-}
-
-function hasUnread(timeline: IThreadTimeline): boolean {
-	const { messages, readStates, selfMemberId } = timeline.getSnapshot();
-	const readUpTo = (selfMemberId && readStates[selfMemberId]?.readUpToSeq) || 0;
-	return messages.some(({ seq }) => seq !== undefined && seq > readUpTo);
 }

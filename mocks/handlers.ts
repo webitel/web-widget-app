@@ -1,10 +1,19 @@
-import { delay, HttpResponse, http, type WebSocketHandler, ws } from 'msw';
+import {
+	delay,
+	HttpResponse,
+	http,
+	type RequestHandler,
+	type WebSocketHandler,
+	ws,
+} from 'msw';
 
 export const MOCK_BASE_URL = 'https://fake.webitel.local';
 
 const THREAD_ID = 'thread-1';
 
 let tokens = 0;
+let customerToken: string | undefined;
+const linkedGuestTokens = new Set<string>();
 
 const client = {
 	id: 'member-client',
@@ -102,7 +111,7 @@ interface MockRevision {
 }
 
 interface MockContent {
-	type: 'text' | 'location' | 'contact' | 'document';
+	type: 'text' | 'location' | 'contact' | 'document' | 'system';
 	body: string;
 	documents?: Array<{
 		id: string;
@@ -119,6 +128,10 @@ interface MockContent {
 		email?: string | undefined;
 	};
 	interactive?: object;
+	system?: {
+		type: string;
+		metadata?: object;
+	};
 }
 
 interface MockQuote {
@@ -174,6 +187,8 @@ const historyMessage = ({ version, revisions, ...message }: MockMessage) => {
 	};
 };
 let threadExists = false;
+// who is in the thread now: the guest joins with the first message
+const threadMembers = new Set<Peer>();
 let seq = 0;
 let cursor = 0;
 
@@ -182,6 +197,16 @@ let cursor = 0;
 const fileNameByUploadId = new Map<string, string>();
 const urlByFileId = new Map<string, string>();
 let lastFileId = 0;
+
+// the operator's delayed answers, dropped on reset
+const timers = new Set<ReturnType<typeof setTimeout>>();
+const later = (callback: () => void, ms: number) => {
+	const timer = setTimeout(() => {
+		timers.delete(timer);
+		callback();
+	}, ms);
+	timers.add(timer);
+};
 
 const im = ws.link(`${MOCK_BASE_URL.replace(/^http/, 'ws')}/im/ws`);
 
@@ -193,6 +218,13 @@ const envelope = (payload: object) =>
 	});
 
 const broadcast = (payload: object) => im.broadcast(envelope(payload));
+
+const mockThread = () => ({
+	id: THREAD_ID,
+	members: [
+		...threadMembers,
+	],
+});
 
 const findMessage = (id: string) =>
 	messages.find((item) => item.message.id === id)?.message;
@@ -248,7 +280,7 @@ const addMessage = (
 };
 
 const replyTo = (message: MockMessage) => {
-	setTimeout(() => {
+	later(() => {
 		broadcast({
 			message_status_event: {
 				thread_id: THREAD_ID,
@@ -258,7 +290,7 @@ const replyTo = (message: MockMessage) => {
 			},
 		});
 	}, 600);
-	setTimeout(() => {
+	later(() => {
 		broadcast({
 			typing_event: {
 				thread_id: THREAD_ID,
@@ -267,7 +299,7 @@ const replyTo = (message: MockMessage) => {
 			},
 		});
 	}, 800);
-	setTimeout(
+	later(
 		() => addMessage(operator, `Echo: ${message.body || message.type}`),
 		2000,
 	);
@@ -282,7 +314,7 @@ const sent = async (
 	if (!threadExists) {
 		threadExists = true;
 		memberEvent(client, 'joined');
-		setTimeout(operatorJoins, 300);
+		later(operatorJoins, 300);
 	}
 	const message = addMessage(client, content, sendId, replyToId);
 	replyTo(message);
@@ -295,6 +327,11 @@ const sent = async (
 };
 
 const memberEvent = (peer: Peer, action: 'joined' | 'left') => {
+	if (action === 'joined') {
+		threadMembers.add(peer);
+	} else {
+		threadMembers.delete(peer);
+	}
 	cursor += 1;
 	broadcast({
 		[action === 'joined' ? 'member_added_event' : 'member_left_event']: {
@@ -308,6 +345,23 @@ const memberEvent = (peer: Peer, action: 'joined' | 'left') => {
 		},
 	});
 };
+
+// Back to a guest with no thread yet, for tests that each start fresh.
+export function resetMockServer(): void {
+	for (const timer of timers) clearTimeout(timer);
+	timers.clear();
+	messages.length = 0;
+	tokens = 0;
+	customerToken = undefined;
+	linkedGuestTokens.clear();
+	client.contact.name = 'You';
+	threadExists = false;
+	threadMembers.clear();
+	seq = 0;
+	cursor = 0;
+	fileNameByUploadId.clear();
+	urlByFileId.clear();
+}
 
 export function operatorJoins(): void {
 	memberEvent(operator, 'joined');
@@ -383,7 +437,24 @@ const socketHandler: WebSocketHandler = im.addEventListener(
 	({ client: connection }) => {
 		connection.addEventListener('message', (event) => {
 			const frame = JSON.parse(String(event.data));
-			if (!frame['x-webitel-access']) return;
+			const access = frame['x-webitel-access'];
+			if (!access) return;
+			const refused =
+				linkedGuestTokens.has(access) ||
+				(access === customerToken && !frame['x-webitel-client']);
+			if (refused) {
+				connection.send(
+					envelope({
+						disconnected_event: {
+							code: 401,
+							reason: '401_unauthorized',
+							status: 'UNAUTHORIZED',
+						},
+					}),
+				);
+				connection.close(1008, 'unauthorized');
+				return;
+			}
 			connection.send(
 				envelope({
 					connected_event: {
@@ -396,8 +467,74 @@ const socketHandler: WebSocketHandler = im.addEventListener(
 	},
 );
 
-export const handlers = [
+const linkGuest = (customer: string, guestToken: string) => {
+	customerToken = customer;
+	linkedGuestTokens.add(guestToken);
+	client.contact.name = 'Customer';
+	if (threadExists) {
+		addMessage(client, {
+			type: 'system',
+			body: 'Anonymous user logged in as Customer',
+			system: {
+				type: 'identity_linked',
+			},
+		});
+	}
+	for (const connection of im.clients) {
+		connection.send(
+			envelope({
+				disconnected_event: {
+					code: 401,
+					reason: 'identity_linked',
+					status: 'IDENTITY_LINKED',
+				},
+			}),
+		);
+		connection.close(4001, 'identity linked');
+	}
+};
+
+export const handlers: Array<RequestHandler | WebSocketHandler> = [
 	socketHandler,
+
+	http.post<
+		never,
+		{
+			guest_access_token?: string;
+		}
+	>(`${MOCK_BASE_URL}/v1/account/link`, async ({ request }) => {
+		const customer = request.headers.get('X-Webitel-Access');
+		const { guest_access_token: guestToken } = await request.json();
+		await delay(100);
+		const known =
+			guestToken?.startsWith('mock-access-') &&
+			!linkedGuestTokens.has(guestToken);
+		if (
+			!customer ||
+			!guestToken ||
+			!known ||
+			!request.headers.get('X-Webitel-Client')
+		) {
+			return HttpResponse.json(
+				{
+					code: 401,
+					detail: 'cannot link this guest',
+				},
+				{
+					status: 401,
+				},
+			);
+		}
+		linkGuest(customer, guestToken);
+		return HttpResponse.json({
+			source: {
+				contact_id: 'contact-guest',
+			},
+			target: {
+				contact_id: client.contact.id,
+			},
+		});
+	}),
 
 	http.post<never, TokenBody>(
 		`${MOCK_BASE_URL}/v1/auth/token`,
@@ -433,13 +570,16 @@ export const handlers = [
 		return HttpResponse.json({
 			items: threadExists
 				? [
-						{
-							id: THREAD_ID,
-						},
+						mockThread(),
 					]
 				: [],
 			updates_cursor: String(cursor),
 		});
+	}),
+
+	http.get(`${MOCK_BASE_URL}/v1/threads/:threadId`, async () => {
+		await delay(100);
+		return HttpResponse.json(mockThread());
 	}),
 
 	http.get(`${MOCK_BASE_URL}/v1/:threadId/messages`, async () => {
@@ -715,7 +855,7 @@ export const handlers = [
 					callback_data,
 				};
 			}
-			setTimeout(() => addMessage(operator, `You pressed ${button_code}`), 500);
+			later(() => addMessage(operator, `You pressed ${button_code}`), 500);
 			return HttpResponse.json({
 				in_reply_to: params.id,
 				button_code,

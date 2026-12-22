@@ -12,6 +12,7 @@ import type { Socket, SocketOptions } from './types';
 const DisconnectStatus = {
 	Unauthorized: 'UNAUTHORIZED',
 	Evicted: 'EVICTED',
+	IdentityLinked: 'IDENTITY_LINKED',
 } as const;
 
 interface DisconnectedPayload {
@@ -44,6 +45,7 @@ export function createSocket(options: SocketOptions): Socket {
 		socketConfig: createSocketConfig({
 			baseUrl: url,
 			accessToken: () => options.token.getToken(),
+			clientId: options.clientId,
 		}),
 		serviceConfig: options.serviceConfig,
 		followBrowserNetwork: true,
@@ -96,6 +98,11 @@ export function createSocket(options: SocketOptions): Socket {
 
 	client.onMessage(ChatsSocketMessage.Disconnected, (payload) => {
 		const { code, status } = payload as DisconnectedPayload;
+		// also a 401, but the guest's token won't work again
+		if (status === DisconnectStatus.IdentityLinked) {
+			options.onIdentityLinked();
+			return;
+		}
 		if (status === DisconnectStatus.Unauthorized || code === 401) {
 			authFailures += 1;
 			options.token.invalidate();

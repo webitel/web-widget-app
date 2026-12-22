@@ -55,3 +55,23 @@ const chat = document.querySelector<WebitelChatElement>('#chat');
 if (chat) chat.client = client;
 
 client.connect().catch((error) => console.error(error));
+
+const customerToken = env.VITE_BASE_URL
+	? env.VITE_LINK_JWT
+	: 'mock-customer-jwt';
+const login = document.querySelector<HTMLButtonElement>('#login');
+if (login && customerToken) {
+	login.hidden = false;
+	login.addEventListener('click', () => {
+		login.disabled = true;
+		client.login(customerToken).then(
+			() => {
+				login.textContent = 'Logged in as customer';
+			},
+			(error) => {
+				login.disabled = false;
+				console.error(error);
+			},
+		);
+	});
+}
