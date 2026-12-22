@@ -7,7 +7,7 @@ import {
 	FONT_FACES,
 	FONTS_DEV_PATH,
 	type WidgetFontFace,
-} from '../src/fonts/font-faces.ts';
+} from '../../src/fonts/font-faces.ts';
 
 const require = createRequire(import.meta.url);
 

@@ -1,4 +1,4 @@
-// [Claude] ui-sdk's global CSS (styleguide variables, typography, Tailwind, component styles) adapted for a shadow root instead of being loaded into the host page. Its embedded fonts are removed at build time (build/strip-ui-sdk-fonts.ts); the widget declares its own (src/fonts).
+// [Claude] ui-sdk's global CSS (styleguide variables, typography, Tailwind, component styles) adapted for a shadow root instead of being loaded into the host page. Its embedded fonts are removed at build time (build/vite-plugins/strip-ui-sdk-fonts.ts); the widget declares its own (src/fonts).
 import uiSdkCss from '@webitel/ui-sdk/dist/ui-sdk.css?inline';
 import { MONTSERRAT_FAMILY } from '../fonts/font-faces';
 import { upsertSheet } from './shadow-use-style';

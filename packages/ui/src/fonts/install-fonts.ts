@@ -1,6 +1,6 @@
 import { buildFontFaceCss, FONTS_DEV_PATH } from './font-faces';
 
-// [Claude] Folder next to the site script (build/widget-fonts.ts). Kept in a variable: Vite rewrites `new URL('literal', import.meta.url)` into a bundled asset, which would put the fonts back into the bundle.
+// [Claude] Folder next to the site script (build/vite-plugins/widget-fonts.ts). Kept in a variable: Vite rewrites `new URL('literal', import.meta.url)` into a bundled asset, which would put the fonts back into the bundle.
 const SCRIPT_FONTS_DIR = 'fonts/';
 
 const STYLE_ATTRIBUTE = 'data-webitel-widget-fonts';

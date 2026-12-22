@@ -1,4 +1,4 @@
-// [Claude] The widget's web fonts, one entry per published file. build/widget-fonts.ts copies the files from the @fontsource packages into the package: next to the site script, which declares them itself (install-fonts.ts), and under the `@webitel/web-widget-ui/fonts.css` entry, which sites using the npm package import. Split by character set with `unicode-range`, so the browser downloads only the sets the text on screen needs.
+// [Claude] The widget's web fonts, one entry per published file. build/vite-plugins/widget-fonts.ts copies the files from the @fontsource packages into the package: next to the site script, which declares them itself (install-fonts.ts), and under the `@webitel/web-widget-ui/fonts.css` entry, which sites using the npm package import. Split by character set with `unicode-range`, so the browser downloads only the sets the text on screen needs.
 
 export type WidgetFontFace = {
 	family: string;
@@ -14,7 +14,7 @@ export type WidgetFontFace = {
 export const MONTSERRAT_FAMILY = 'Webitel Montserrat';
 export const WORK_SANS_FAMILY = 'Webitel Work Sans';
 
-// [Claude] Where the Vite dev server serves the files from node_modules (build/widget-fonts.ts).
+// [Claude] Where the Vite dev server serves the files from node_modules (build/vite-plugins/widget-fonts.ts).
 export const FONTS_DEV_PATH = '/@webitel-widget-fonts';
 
 // [Claude] Copied from the @fontsource CSS, so the ranges match the files.
