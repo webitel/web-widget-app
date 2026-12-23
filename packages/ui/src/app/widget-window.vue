@@ -13,7 +13,6 @@
         <wt-button
           aria-label="Close chat"
           :color="ButtonColor.SECONDARY"
-          :size="ComponentSize.MD"
           :variant="ButtonVariant.TEXT"
           icon="close"
           @click="emit('close')"
@@ -33,11 +32,7 @@
 
 <script setup lang="ts">
 import WtButton from '@webitel/ui-sdk/components/wt-button/wt-button.vue';
-import {
-	ButtonColor,
-	ButtonVariant,
-	ComponentSize,
-} from '@webitel/ui-sdk/enums';
+import { ButtonColor, ButtonVariant } from '@webitel/ui-sdk/enums';
 
 // [Claude] The frame every widget screen shares (Figma "39. Оператор / Чат", "4. Головна / Базова"): header with the screen's own content on the left and the close button on the right, the screen in the body, the "Powered by" footer. Loaded only on the first open, see the-app.vue.
 const emit = defineEmits<{
@@ -73,11 +68,8 @@ const emit = defineEmits<{
   border-bottom: 1px solid var(--wt-widget-components-header-colors-border-color);
   background: var(--wt-widget-components-header-colors-background);
   color: var(--wt-widget-components-header-colors-text-color);
-}
-
-/* [Claude] Header icons (close, menu) take the header's text color; two classes to win over ui-sdk's `wt-icon--color-*`. */
-.widget-window__header .wt-icon {
-  fill: var(--wt-widget-components-header-colors-text-color);
+  /* [Claude] Header icons (close, menu) take the header's text color: wt-icon fills with this ui-sdk variable, and a text-variant wt-button doesn't color its icon itself. */
+  --icon-color: var(--wt-widget-components-header-colors-text-color);
 }
 
 .widget-window__header-start {
