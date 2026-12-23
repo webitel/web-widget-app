@@ -4,6 +4,7 @@ import { OVERLAY_LAYER_ATTRIBUTE } from './overlay-layer';
 import { exposeShadowTargets } from './shadow-events';
 import { registerStyleRoot } from './shadow-use-style';
 import { installUiSdkStyles } from './ui-sdk-styles';
+import { installWidgetTokens } from './widget-tokens';
 
 // [Claude] The layer sits at the shadow root's top level, outside the widget window, so the window's overflow and layout never clip or offset overlays, which PrimeVue positions in page coordinates. For the same reason the host element itself must stay unpositioned.
 const ensureOverlayLayer = (root: ShadowRoot): void => {
@@ -18,6 +19,7 @@ const ensureOverlayLayer = (root: ShadowRoot): void => {
 export const setupShadowRoot = (root: ShadowRoot): void => {
 	installFonts();
 	installUiSdkStyles();
+	installWidgetTokens();
 	registerStyleRoot(root);
 	ensureOverlayLayer(root);
 	exposeShadowTargets(root);

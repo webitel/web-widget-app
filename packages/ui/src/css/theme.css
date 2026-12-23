@@ -1,0 +1,7 @@
+/* [Claude] Widget theme. Included by src/app/the-app.vue, so it lands in the widget's shadow root. Colors and sizes defined in Figma's "Widget" variables come from @webitel/styleguide/web-widget (src/shadow/widget-tokens.ts). */
+:host {
+	/* Values Figma's "Widget" variables don't define (yet) */
+	--wt-widget-launcher-shadow: 0 10px 15px -3px rgba(59, 42, 138, 0.3);
+	--wt-widget-window-shadow: 0 0 22px 10px rgba(0, 0, 0, 0.08);
+	--wt-widget-z-index: 2147483000;
+}
