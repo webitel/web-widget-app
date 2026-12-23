@@ -28,7 +28,6 @@ import {
 	computed,
 	defineAsyncComponent,
 	nextTick,
-	type PropType,
 	ref,
 	toRef,
 	useShadowRoot,
@@ -44,26 +43,20 @@ import WidgetLauncher from './widget-launcher.vue';
 // [Claude] A separate chunk, downloaded on the first open: the page only pays for the launcher (see build/check-size.ts).
 const WidgetWindow = defineAsyncComponent(() => import('./widget-window.vue'));
 
-const props = defineProps({
-	client: {
-		type: Object as PropType<WebWidgetClient | null>,
-		default: null,
+const props = withDefaults(
+	defineProps<{
+		client?: WebWidgetClient | null;
+		/** Interface language (`uk`, `en`, …). Without it: the page's `<html lang>`, then the browser's languages, then English. */
+		language?: string | null;
+		/** Webitel's fonts, loaded by the site script only (npm: the site's `fonts.css` import). `false`: none is declared or downloaded, and text uses the browser's default sans-serif. A string from the `load-webitel-fonts` attribute, where "false" would otherwise read as true. */
+		loadWebitelFonts?: boolean | string;
+	}>(),
+	{
+		client: null,
+		language: null,
+		loadWebitelFonts: true,
 	},
-	/** Interface language (`uk`, `en`, …). Without it: the page's `<html lang>`, then the browser's languages, then English. */
-	language: {
-		type: String as PropType<string | null>,
-		default: null,
-	},
-	/** Webitel's fonts, loaded by the site script only (npm: the site's `fonts.css` import). `false`: none is declared or downloaded, and text uses the browser's default sans-serif. */
-	loadWebitelFonts: {
-		// [Claude] Boolean when set as a property; from the `load-webitel-fonts` attribute it arrives as text, where "false" would otherwise read as true.
-		type: [
-			Boolean,
-			String,
-		] as PropType<boolean | string>,
-		default: true,
-	},
-});
+);
 
 // [Claude] Runs before any child renders, so ui-sdk styles, PrimeVue's theme and its overlays already target this element's shadow root.
 const shadowRoot = useShadowRoot();
