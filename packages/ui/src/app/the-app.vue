@@ -20,7 +20,6 @@ import { usePrimeVue } from 'primevue/config';
 import {
 	computed,
 	defineAsyncComponent,
-	type PropType,
 	ref,
 	toRef,
 	useShadowRoot,
@@ -36,26 +35,20 @@ import WidgetLauncher from './widget-launcher.vue';
 // [Claude] A separate chunk, downloaded on the first open: the page only pays for the launcher (see build/check-size.ts).
 const WidgetWindow = defineAsyncComponent(() => import('./widget-window.vue'));
 
-const props = defineProps({
-	client: {
-		type: Object as PropType<WebWidgetClient | null>,
-		default: null,
+const props = withDefaults(
+	defineProps<{
+		client?: WebWidgetClient | null;
+		/** Interface language (`uk`, `en`, …). Without it: the page's `<html lang>`, then the browser's languages, then English. */
+		language?: string | null;
+		/** The widget's own fonts (site script). `false`: none is declared or downloaded, and text uses the browser's default sans-serif. A string from the `load-fonts` attribute, where "false" would otherwise read as true. */
+		loadFonts?: boolean | string;
+	}>(),
+	{
+		client: null,
+		language: null,
+		loadFonts: true,
 	},
-	/** Interface language (`uk`, `en`, …). Without it: the page's `<html lang>`, then the browser's languages, then English. */
-	language: {
-		type: String as PropType<string | null>,
-		default: null,
-	},
-	/** The widget's own fonts (site script). `false`: none is declared or downloaded, and text uses the browser's default sans-serif. */
-	loadFonts: {
-		// [Claude] Boolean when set as a property; from the `load-fonts` attribute it arrives as text, where "false" would otherwise read as true.
-		type: [
-			Boolean,
-			String,
-		] as PropType<boolean | string>,
-		default: true,
-	},
-});
+);
 
 // [Claude] Runs before any child renders, so ui-sdk styles, PrimeVue's theme and its overlays already target this element's shadow root.
 const shadowRoot = useShadowRoot();
