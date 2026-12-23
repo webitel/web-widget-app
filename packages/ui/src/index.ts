@@ -5,7 +5,10 @@ export {
 	type WebitelWidgetMethods,
 	type WebitelWidgetProps,
 } from './public-api/element';
-export type { WebitelWidgetEventMap } from './public-api/events';
+export {
+	WebitelWidgetEvent,
+	type WebitelWidgetEventMap,
+} from './public-api/events';
 export {
 	init,
 	type WebitelWidget,

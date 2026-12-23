@@ -2,6 +2,7 @@ import type { WebWidgetClient } from '@webitel/web-widget-core';
 import { defineCustomElement } from 'vue';
 import { installUi } from '../app/install-ui';
 import TheApp from '../app/the-app.vue';
+import type { WebitelWidgetEventMap } from './events';
 
 export const WEBITEL_WIDGET_TAG = 'webitel-widget';
 
@@ -22,9 +23,38 @@ export type WebitelWidgetMethods = {
 };
 
 // [Claude] Public types stay free of Vue's, because Vue is bundled and sites using the npm package don't have it installed.
-export type WebitelWidgetElement = HTMLElement &
-	WebitelWidgetProps &
-	WebitelWidgetMethods;
+export interface WebitelWidgetElement
+	extends HTMLElement,
+		WebitelWidgetProps,
+		WebitelWidgetMethods {
+	// [Claude] The widget's own events first, with their `detail` (WebitelWidgetEventMap), the same way the DOM types its elements' events; `close` then is the widget's, not <dialog>'s. Any other event name falls through to the usual signature.
+	addEventListener<K extends keyof WebitelWidgetEventMap>(
+		type: K,
+		listener: (
+			this: WebitelWidgetElement,
+			event: CustomEvent<WebitelWidgetEventMap[K]>,
+		) => void,
+		options?: boolean | AddEventListenerOptions,
+	): void;
+	addEventListener(
+		type: string,
+		listener: EventListenerOrEventListenerObject,
+		options?: boolean | AddEventListenerOptions,
+	): void;
+	removeEventListener<K extends keyof WebitelWidgetEventMap>(
+		type: K,
+		listener: (
+			this: WebitelWidgetElement,
+			event: CustomEvent<WebitelWidgetEventMap[K]>,
+		) => void,
+		options?: boolean | EventListenerOptions,
+	): void;
+	removeEventListener(
+		type: string,
+		listener: EventListenerOrEventListenerObject,
+		options?: boolean | EventListenerOptions,
+	): void;
+}
 
 // [Claude] Vue's custom element instead of a hand-written one: it adds every component's styles (compiled in custom-element mode, see vite.config.ts) into the shadow root, including components that load later. Vue adds the root component's exposed methods (open/close/toggle) to the element when it mounts; its types don't describe that, hence the assertion.
 export const WebitelWidgetElement = defineCustomElement(TheApp, {
