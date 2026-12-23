@@ -3,7 +3,6 @@ import {
 	createRecaptchaProvider,
 	type WebWidgetClient,
 } from '@webitel/web-widget-core';
-import { setLoadFonts } from '../fonts/install-fonts';
 import {
 	defineWebitelWidget,
 	WEBITEL_WIDGET_TAG,
@@ -44,8 +43,6 @@ export const init = ({
 	recaptchaSiteKey,
 	loadFonts = true,
 }: WebitelWidgetOptions): WebitelWidget => {
-	// [Claude] Before the element is added: it declares the fonts when it mounts.
-	setLoadFonts(loadFonts);
 	defineWebitelWidget();
 	const client = createClient({
 		baseUrl,
@@ -63,6 +60,7 @@ export const init = ({
 		WEBITEL_WIDGET_TAG,
 	) as WebitelWidgetElement;
 	element.client = client;
+	element.loadFonts = loadFonts;
 	document.body.append(element);
 
 	return {

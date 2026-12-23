@@ -29,8 +29,8 @@ The widget sits on `@webitel/web-widget-core`, whose real API differs:
 
 - **`init(options)`** (exported by both builds) covers only this version's
   scope, where visitors are guests: `baseUrl`, `channelId`, `issuer` and an
-  optional `recaptchaSiteKey`, plus `loadFonts` (default `true`; `false` turns the
-  site script's fonts off, see [0007](0007-fonts-as-separate-files-next-to-the-script.md)).
+  optional `recaptchaSiteKey`, plus `loadFonts`, which it passes on to the
+  element.
   It creates the core client with
   `auth: { issuer }` (core makes and keeps a guest ID and gets its token with
   that issuer) and, given a site key, core's reCAPTCHA provider; adds
@@ -41,7 +41,12 @@ The widget sits on `@webitel/web-widget-core`, whose real API differs:
   `variables`, custom `storage` and placement. Sites that need them create the
   client with `createClient` and set it on the element; `init` gains options
   when the scope does.
-- **`<webitel-widget>`** exposes `open()` / `close()` / `toggle()` (Vue puts the
+- **`<webitel-widget>`** takes `client` and `loadFonts` (default `true`; `false`
+  turns the site script's fonts off, see
+  [0007](0007-fonts-as-separate-files-next-to-the-script.md)) as properties,
+  `loadFonts` also as the attribute `load-fonts="false"` (an attribute arrives
+  as text, so the string `"false"` is read as off). It
+  exposes `open()` / `close()` / `toggle()` (Vue puts the
   root component's exposed members on the element) and dispatches DOM events
   with `bubbles` and `composed`, so they reach listeners outside the shadow
   root: `open`, `close`, `unread` (`detail.count`), `message`

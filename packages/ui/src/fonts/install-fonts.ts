@@ -5,13 +5,6 @@ const SCRIPT_FONTS_DIR = 'fonts/';
 
 const STYLE_ATTRIBUTE = 'data-webitel-widget-fonts';
 
-let loadFonts = true;
-
-/** Turns the widget's own fonts off (`init({ loadFonts: false })`): nothing is declared or downloaded, and text uses the browser's default sans-serif. */
-export const setLoadFonts = (enabled: boolean): void => {
-	loadFonts = enabled;
-};
-
 /**
  * Where the widget loads its fonts from, or `null` when the site provides them.
  * - Site script: the `fonts/` folder next to the script, wherever it is hosted (Webitel cloud, on-prem), so no other host is involved.
@@ -31,11 +24,7 @@ export const getFontsBaseUrl = (): string | null => {
 export const installFonts = (
 	baseUrl: string | null = getFontsBaseUrl(),
 ): void => {
-	if (
-		!loadFonts ||
-		!baseUrl ||
-		document.head.querySelector(`style[${STYLE_ATTRIBUTE}]`)
-	) {
+	if (!baseUrl || document.head.querySelector(`style[${STYLE_ATTRIBUTE}]`)) {
 		return;
 	}
 	const style = document.createElement('style');

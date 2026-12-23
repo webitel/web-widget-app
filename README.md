@@ -64,6 +64,7 @@ One call creates a guest client, adds `<webitel-widget>` to the page and connect
 | `<webitel-widget>` | |
 | --- | --- |
 | `client` | the core client (set by `init`, or by the site) |
+| `loadFonts` | `false`: the site script doesn't load the widget's fonts, text uses the browser's default sans-serif (default `true`); also an HTML attribute: `load-fonts="false"`. Read once, when the element starts: set the property before adding it to the page |
 | `open()` / `close()` / `toggle()` | show or hide the chat window |
 | event `open` / `close` | the window was shown or hidden |
 | event `unread` | `detail.count`: unread messages changed |
@@ -75,7 +76,7 @@ Events are standard DOM events that bubble out of the shadow root, so they can b
 
 The widget uses Montserrat and Work Sans. The font files are not in the JS bundle: the browser downloads them only when widget text needs them, and only the character sets on screen. If they can't be loaded, the widget falls back to the system sans-serif font.
 
-- **Site script** (`dist/script/`): the fonts are in `dist/script/fonts/`, next to the script, and the script loads them from there itself. To use the browser's default sans-serif font instead, pass `loadFonts: false` to `init()`. Host the whole `dist/script/` folder as is. The host has to send `Access-Control-Allow-Origin` for `.js` and `.woff2`, because the widget runs on other sites' domains; sites with a Content-Security-Policy allow that host in `script-src` and `font-src`.
+- **Site script** (`dist/script/`): the fonts are in `dist/script/fonts/`, next to the script, and the script loads them from there itself. To use the browser's default sans-serif font instead, pass `loadFonts: false` to `init()`, or write `<webitel-widget load-fonts="false">` if you add the element yourself. Host the whole `dist/script/` folder as is. The host has to send `Access-Control-Allow-Origin` for `.js` and `.woff2`, because the widget runs on other sites' domains; sites with a Content-Security-Policy allow that host in `script-src` and `font-src`.
 - **npm package**: import the fonts once, next to the widget. Your bundler copies the files into your build, so they are served from your own domain:
 
 ```ts

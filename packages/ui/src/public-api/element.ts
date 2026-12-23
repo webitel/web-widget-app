@@ -7,6 +7,8 @@ export const WEBITEL_WIDGET_TAG = 'webitel-widget';
 
 export type WebitelWidgetProps = {
 	client: WebWidgetClient | null;
+	/** The widget's own fonts (site script). `false`: none is declared or downloaded, and text uses the browser's default sans-serif. Default `true`. Also settable as the `load-fonts` attribute (`load-fonts="false"`). Read when the element is added to the page. */
+	loadFonts: boolean;
 };
 
 export type WebitelWidgetMethods = {

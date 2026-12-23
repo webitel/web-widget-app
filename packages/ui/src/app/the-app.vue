@@ -36,12 +36,23 @@ const props = defineProps({
 		type: Object as PropType<WebWidgetClient | null>,
 		default: null,
 	},
+	/** The widget's own fonts (site script). `false`: none is declared or downloaded, and text uses the browser's default sans-serif. */
+	loadFonts: {
+		// [Claude] Boolean when set as a property; from the `load-fonts` attribute it arrives as text, where "false" would otherwise read as true.
+		type: [
+			Boolean,
+			String,
+		] as PropType<boolean | string>,
+		default: true,
+	},
 });
 
 // [Claude] Runs before any child renders, so ui-sdk styles, PrimeVue's theme and its overlays already target this element's shadow root.
 const shadowRoot = useShadowRoot();
 if (shadowRoot) {
-	setupShadowRoot(shadowRoot);
+	setupShadowRoot(shadowRoot, {
+		loadFonts: props.loadFonts !== false && props.loadFonts !== 'false',
+	});
 }
 
 const clientRef = toRef(props, 'client');
