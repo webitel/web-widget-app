@@ -29,13 +29,13 @@ The site may or may not know the visitor's language.
   prop or attribute), then the page's `<html lang>`, then the browser's
   languages, then English. Region and case are ignored (`uk-UA` → `uk`), `kk`
   reads as `kz`. Changing the prop or attribute switches the widget live.
-- **One vue-i18n instance** created in `install-ui.ts`, in ui-sdk's own mode
-  (`legacy: false`, English fallback), so ui-sdk and ui-chats components can
-  share it later. The widget's texts sit under `widget.*` to stay clear of
-  theirs. Each language has its file in `src/i18n/messages/`; only English has
-  texts for now, the others are empty objects until BA delivers the
-  translations, and fall back to English (PrimeVue's texts are already per
-  language).
+- **One vue-i18n instance** created in `configureApp`
+  (`src/app/configure-app.ts`), in ui-sdk's own mode (`legacy: false`, English
+  fallback), so ui-sdk and ui-chats components can share it later. The widget's
+  texts sit under `widget.*` to stay clear of theirs. Each language has its file
+  in `src/app/locale/<language>/`; only English has texts for now, the others
+  are empty objects until BA delivers the translations, and fall back to English
+  (PrimeVue's texts are already per language).
 - **Inside a custom element** vue-i18n finds the instance through
   `I18nInjectionKey`, not through what `app.use()` registers, so the instance is
   also `provide`d under that key; without it `useI18n()` throws
@@ -55,7 +55,7 @@ The site may or may not know the visitor's language.
   and the runtime-only build could take ~10 KB back if the budget gets tight.
 - The size check counts every language's PrimeVue file as "on open" (~16 KB in
   total); a visitor downloads one, about 2 KB.
-- BA's translations fill the empty `src/i18n/messages/<language>.ts` files;
+- BA's translations fill the empty `src/app/locale/<language>/<language>.ts` files;
   they are typed against `en.ts`, so a misspelled key fails the type check.
   Once a language is complete, its type can switch from
   `Partial<WidgetMessages>` to `WidgetMessages` to make missing keys fail too.
