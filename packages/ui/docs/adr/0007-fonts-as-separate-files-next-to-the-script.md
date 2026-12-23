@@ -50,8 +50,9 @@ Accepted. Approach discussed with the team lead.
   - **dev server**: served from `node_modules` at `/@webitel-widget-fonts/`.
 - `@font-face` rules go on the page, not in the shadow root, where browsers
   don't reliably load them.
-- A site using the script can turn the fonts off with `init({ loadFonts: false })`
-  ([0009](0009-public-api.md)): the script then declares nothing, no font file
+- A site using the script can turn the fonts off with `init({ loadFonts: false })`,
+  or `load-fonts="false"` on its own `<webitel-widget>`
+  ([0009](0009-public-api.md)): the element then declares nothing, no font file
   is requested, and text uses the browser's default sans-serif. This needs no
   second build: the font files are never part of the JS bundle, the script
   only declares them on the page at runtime, so the option simply skips that.

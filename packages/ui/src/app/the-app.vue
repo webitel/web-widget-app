@@ -24,6 +24,7 @@ import {
 	useShadowRoot,
 } from 'vue';
 import { provideWidgetClient } from '../composables/widget-client';
+import { useHostEvents } from '../public-api/events';
 import { setupShadowRoot } from '../shadow';
 import WidgetLauncher from './widget-launcher.vue';
 
@@ -35,29 +36,60 @@ const props = defineProps({
 		type: Object as PropType<WebWidgetClient | null>,
 		default: null,
 	},
+	/** The widget's own fonts (site script). `false`: none is declared or downloaded, and text uses the browser's default sans-serif. */
+	loadFonts: {
+		// [Claude] Boolean when set as a property; from the `load-fonts` attribute it arrives as text, where "false" would otherwise read as true.
+		type: [
+			Boolean,
+			String,
+		] as PropType<boolean | string>,
+		default: true,
+	},
 });
 
 // [Claude] Runs before any child renders, so ui-sdk styles, PrimeVue's theme and its overlays already target this element's shadow root.
 const shadowRoot = useShadowRoot();
 if (shadowRoot) {
-	setupShadowRoot(shadowRoot);
+	setupShadowRoot(shadowRoot, {
+		loadFonts: props.loadFonts !== false && props.loadFonts !== 'false',
+	});
 }
 
-const { unreadCount } = provideWidgetClient(toRef(props, 'client'));
+const clientRef = toRef(props, 'client');
+const { unreadCount } = provideWidgetClient(clientRef);
 
 const isOpen = ref(false);
 const wasOpened = ref(false);
 
-const toggle = () => {
-	isOpen.value = !isOpen.value;
-	if (isOpen.value) {
-		wasOpened.value = true;
-	}
+const open = () => {
+	isOpen.value = true;
+	wasOpened.value = true;
 };
 
 const close = () => {
 	isOpen.value = false;
 };
+
+const toggle = () => {
+	if (isOpen.value) {
+		close();
+	} else {
+		open();
+	}
+};
+
+useHostEvents({
+	client: clientRef,
+	isOpen,
+	unreadCount,
+});
+
+// [Claude] Vue puts exposed members on the element itself: `document.querySelector('webitel-widget').open()`.
+defineExpose({
+	open,
+	close,
+	toggle,
+});
 </script>
 
 <style src="../css/theme.css"></style>
