@@ -50,6 +50,7 @@ One call creates a guest client, adds `<webitel-widget>` to the page and connect
 		channelId: 'your-widget-channel',
 		issuer: 'https://example.com',
 		recaptchaSiteKey: 'your-site-key', // optional
+		language: 'uk', // optional
 		loadFonts: false, // optional: the browser's default sans-serif instead of the widget's fonts
 	});
 
@@ -64,6 +65,7 @@ One call creates a guest client, adds `<webitel-widget>` to the page and connect
 | `<webitel-widget>` | |
 | --- | --- |
 | `client` | the core client (set by `init`, or by the site) |
+| `language` | interface language (`en`, `uk`, `ru`, `es`, `kz`, `pl`, `ro`, `uz`, `vi`); also an HTML attribute. Without it: `<html lang>`, then the browser's languages, then English |
 | `loadFonts` | `false`: the site script doesn't load the widget's fonts, text uses the browser's default sans-serif (default `true`); also an HTML attribute: `load-fonts="false"`. Read once, when the element starts: set the property before adding it to the page |
 | `open()` / `close()` / `toggle()` | show or hide the chat window |
 | event `open` / `close` | the window was shown or hidden |

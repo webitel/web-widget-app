@@ -18,6 +18,8 @@ export type WebitelWidgetOptions = {
 	issuer: string;
 	/** reCAPTCHA site key, if the Application requires a captcha before issuing a guest token. */
 	recaptchaSiteKey?: string;
+	/** Interface language (`uk`, `en`, …). Without it: the page's `<html lang>`, then the browser's languages, then English. */
+	language?: string;
 	/** Load the widget's own fonts (site script). `false`: none is declared or downloaded, and text uses the browser's default sans-serif. Default `true`. */
 	loadFonts?: boolean;
 };
@@ -41,6 +43,7 @@ export const init = ({
 	channelId,
 	issuer,
 	recaptchaSiteKey,
+	language,
 	loadFonts = true,
 }: WebitelWidgetOptions): WebitelWidget => {
 	defineWebitelWidget();
@@ -60,6 +63,9 @@ export const init = ({
 		WEBITEL_WIDGET_TAG,
 	) as WebitelWidgetElement;
 	element.client = client;
+	if (language) {
+		element.language = language;
+	}
 	element.loadFonts = loadFonts;
 	document.body.append(element);
 

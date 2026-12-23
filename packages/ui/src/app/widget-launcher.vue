@@ -1,7 +1,7 @@
 <template>
   <button
     :aria-expanded="open"
-    :aria-label="open ? 'Close chat' : 'Open chat'"
+    :aria-label="open ? $t('widget.launcher.close') : $t('widget.launcher.open')"
     class="widget-launcher"
     type="button"
     @click="emit('toggle')"
