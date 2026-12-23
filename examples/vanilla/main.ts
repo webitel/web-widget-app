@@ -35,7 +35,7 @@ if (widget) {
 	widget.client = client;
 	for (const name of Object.values(WebitelWidgetEvent)) {
 		widget.addEventListener(name, (event) =>
-			console.info(`widget: ${name}`, (event as CustomEvent).detail),
+			console.info(`widget: ${name}`, event.detail),
 		);
 	}
 }

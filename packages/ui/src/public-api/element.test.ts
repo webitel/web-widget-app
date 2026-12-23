@@ -1,4 +1,12 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+	afterEach,
+	beforeAll,
+	describe,
+	expect,
+	expectTypeOf,
+	it,
+	vi,
+} from 'vitest';
 import {
 	createFakeClient,
 	createMessage,
@@ -202,5 +210,22 @@ describe('<webitel-widget>', () => {
 				message,
 			},
 		]);
+	});
+
+	// [Claude] Checked by the typecheck, not at runtime: a site's listener gets the event's `detail` typed, without casting.
+	it('types the detail of its events for listeners', () => {
+		const element = document.createElement(
+			WEBITEL_WIDGET_TAG,
+		) as WebitelWidgetElement;
+
+		element.addEventListener(WebitelWidgetEvent.UNREAD, (event) => {
+			expectTypeOf(event.detail.count).toEqualTypeOf<number>();
+		});
+		element.addEventListener(WebitelWidgetEvent.CLOSE, (event) => {
+			expectTypeOf(event.detail).toEqualTypeOf<undefined>();
+		});
+		element.addEventListener('click', (event) => {
+			expectTypeOf(event).toEqualTypeOf<Event>();
+		});
 	});
 });
