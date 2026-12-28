@@ -89,8 +89,9 @@ watch(
 	},
 );
 
-const clientRef = toRef(props, 'client');
-const { unreadCount } = provideWidgetClient(clientRef);
+// [Claude] The only place the `client` prop is read. Setting another client, or null, at any time is handled in composables/widget-client.ts: the old client's subscriptions end and the new one is followed.
+const clientState = provideWidgetClient(toRef(props, 'client'));
+const { unreadCount } = clientState;
 
 const isOpen = ref(false);
 const isWindowInitialized = ref(false);
@@ -137,9 +138,8 @@ const close = async (): Promise<void> => {
 const toggle = (): Promise<void> => (isOpen.value ? close() : open());
 
 useHostEvents({
-	client: clientRef,
+	clientState,
 	isOpen,
-	unreadCount,
 });
 
 // [Claude] Vue puts exposed members on the element itself: `document.querySelector('webitel-web-widget').open()`.

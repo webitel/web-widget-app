@@ -7,6 +7,7 @@ import {
 	it,
 	vi,
 } from 'vitest';
+import { nextTick } from 'vue';
 import {
 	createFakeClient,
 	createMessage,
@@ -218,6 +219,23 @@ describe('<webitel-web-widget>', () => {
 				find(element, '.widget-launcher__badge')?.textContent?.trim(),
 			).toBe('99+'),
 		);
+	});
+
+	it('reports the messages of a swapped client, not of the old one', async () => {
+		const first = createFakeClient();
+		const second = createFakeClient();
+		const element = await mount(first.client);
+		const { events, stop } = listen(WebitelWebWidgetEvent.MESSAGE);
+
+		element.client = second.client;
+		await nextTick();
+		first.emit('message', createMessage(1));
+		second.emit('message', createMessage(2));
+		stop();
+
+		expect(events.map((event) => event.detail.message.id)).toEqual([
+			createMessage(2).id,
+		]);
 	});
 
 	it('passes new messages on as a message event', async () => {

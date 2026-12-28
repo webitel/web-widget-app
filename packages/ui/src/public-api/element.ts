@@ -7,6 +7,7 @@ import type { WebitelWebWidgetEventMap } from './events';
 export const WEBITEL_WEB_WIDGET_TAG = 'webitel-web-widget';
 
 export type WebitelWebWidgetProps = {
+	/** The core client the widget shows. Can be set, replaced or cleared at any time: the widget stops following the old client and switches to the new one. `init()` sets it; sites with their own client set it themselves. */
 	client: WebWidgetClient | null;
 	/** Interface language (`uk`, `en`, `ru`, `es`, `kz`, `pl`, `ro`, `uz`, `vi`). Without it: the page's `<html lang>`, then the browser's language, then English. Also settable as the `language` attribute. */
 	language: string | null;

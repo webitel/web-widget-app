@@ -63,7 +63,8 @@ describe('createWidgetClientState', () => {
 		second.emit('connection', 'reconnecting');
 
 		expect(first.subscriptionCount()).toBe(0);
-		expect(second.subscriptionCount()).toBe(2);
+		// [Claude] Its chat, its connection state and its messages.
+		expect(second.subscriptionCount()).toBe(3);
 		expect(state?.connectionState.value).toBe('reconnecting');
 		scope.stop();
 	});
