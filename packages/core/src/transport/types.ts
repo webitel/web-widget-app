@@ -1,6 +1,6 @@
 import type { IChatsSocketClient, ServiceConfig } from '@webitel/chat-web-sdk';
 import type { WidgetError } from '../shared/errors';
-import type { ConnectionState } from '../types/client';
+import type { ConnectionState } from '../shared/types';
 
 export interface TokenProvider {
 	getToken(): Promise<string>;

@@ -1,4 +1,4 @@
-import { HttpResponse, http } from 'msw';
+import { delay, HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
 import {
 	afterAll,
@@ -10,8 +10,12 @@ import {
 	it,
 } from 'vitest';
 import {
+	dropConnection,
 	handlers,
 	MOCK_BASE_URL,
+	operatorAsks,
+	operatorJoins,
+	operatorLeaves,
 	resetMockServer,
 } from '../../../mocks/handlers';
 import { createClient } from './client';
@@ -100,6 +104,27 @@ const requests = (method: string, path: string) =>
 	seen.filter(
 		(request) => request.method === method && request.path.startsWith(path),
 	);
+
+// The mock answers these requests with an error status instead.
+function answerWith(
+	method: 'get' | 'post' | 'put',
+	path: string,
+	status: number,
+	options?: {
+		once?: boolean;
+	},
+) {
+	server.use(
+		http[method](
+			`${MOCK_BASE_URL}${path}`,
+			() =>
+				new HttpResponse(null, {
+					status,
+				}),
+			options,
+		),
+	);
+}
 
 async function waitFor(check: () => boolean, timeout = 3000) {
 	const start = Date.now();
@@ -229,15 +254,7 @@ describe('client on the mocks', () => {
 		],
 	])('turns an upload answered with %i into %s', async (status, code) => {
 		const client = await startChat();
-		server.use(
-			http.put(
-				`${MOCK_BASE_URL}/im/media`,
-				() =>
-					new HttpResponse(null, {
-						status,
-					}),
-			),
-		);
+		answerWith('put', '/im/media', status);
 
 		const error = await client.messages
 			.send({
@@ -254,21 +271,18 @@ describe('client on the mocks', () => {
 			status,
 		});
 		expect(requests('POST', '/v1/messages/document')).toHaveLength(0);
-		expect(client.getSnapshot().messages.at(-1)?.status).toBe('failed');
+		expect(client.getSnapshot().messages.at(-1)).toMatchObject({
+			status: 'failed',
+			failure: {
+				code: status === 413 ? 'file_too_large' : 'send_failed',
+			},
+		});
 		expect(requests('DELETE', '/im/media')).toHaveLength(0);
 	});
 
-	it('keeps the code of a send that failed after its files were uploaded', async () => {
+	it('gives a send with files that failed after the upload the upload code', async () => {
 		const client = await startChat();
-		server.use(
-			http.post(
-				`${MOCK_BASE_URL}/v1/messages/document`,
-				() =>
-					new HttpResponse(null, {
-						status: 500,
-					}),
-			),
-		);
+		answerWith('post', '/v1/messages/document', 500);
 
 		const error = await client.messages
 			.send({
@@ -281,22 +295,14 @@ describe('client on the mocks', () => {
 
 		expect(requests('PUT', '/im/media')).toHaveLength(1);
 		expect(error).toMatchObject({
-			code: WidgetErrorCode.Server,
+			code: WidgetErrorCode.UploadFailed,
 			status: 500,
 		});
 	});
 
 	it('keeps the code of a failed text send', async () => {
 		const client = await startChat();
-		server.use(
-			http.post(
-				`${MOCK_BASE_URL}/v1/messages/text`,
-				() =>
-					new HttpResponse(null, {
-						status: 500,
-					}),
-			),
-		);
+		answerWith('post', '/v1/messages/text', 500);
 
 		const error = await client.messages
 			.send({
@@ -387,18 +393,9 @@ describe('client on the mocks', () => {
 	it('uploads the files of a failed send again on retry, with progress', async () => {
 		const client = await startChat();
 		await waitFor(() => client.getSnapshot().messages[0]?.seq !== undefined);
-		server.use(
-			http.put(
-				`${MOCK_BASE_URL}/im/media`,
-				() =>
-					new HttpResponse(null, {
-						status: 500,
-					}),
-				{
-					once: true,
-				},
-			),
-		);
+		answerWith('put', '/im/media', 500, {
+			once: true,
+		});
 		await client.messages
 			.send({
 				attachments: {
@@ -440,15 +437,7 @@ describe('client on the mocks', () => {
 	it('does not show a failed read', async () => {
 		const client = await startChat();
 		await waitFor(() => client.getSnapshot().messages.length === 2, 4000);
-		server.use(
-			http.post(
-				`${MOCK_BASE_URL}/v1/threads/:threadId/read`,
-				() =>
-					new HttpResponse(null, {
-						status: 500,
-					}),
-			),
-		);
+		answerWith('post', '/v1/threads/:threadId/read', 500);
 		const errors: unknown[] = [];
 		client.on('error', (error) => errors.push(error));
 
@@ -463,18 +452,9 @@ describe('client on the mocks', () => {
 
 	it('gets a new token after a 401 and repeats the request', async () => {
 		const client = openClient();
-		server.use(
-			http.get(
-				`${MOCK_BASE_URL}/v1/threads`,
-				() =>
-					new HttpResponse(null, {
-						status: 401,
-					}),
-				{
-					once: true,
-				},
-			),
-		);
+		answerWith('get', '/v1/threads', 401, {
+			once: true,
+		});
 
 		await client.connect();
 
@@ -510,6 +490,373 @@ describe('client on the mocks', () => {
 		expect(error).toMatchObject({
 			code: WidgetErrorCode.Network,
 		});
+	});
+
+	it('retries a failed first message with the same sendId', async () => {
+		const client = openClient();
+		await client.connect();
+		answerWith('post', '/v1/messages/text', 500, {
+			once: true,
+		});
+		await client.messages
+			.send({
+				body: 'First try',
+			})
+			.catch(() => {});
+		const [failed] = client.getSnapshot().messages;
+
+		await client.messages.retry(failed?.id ?? '');
+
+		const sendIds = requests('POST', '/v1/messages/text')
+			.map(({ body }) => JSON.parse(body))
+			.filter(({ body }) => body === 'First try')
+			.map(({ send_id }) => send_id);
+		expect(sendIds).toHaveLength(2);
+		expect(sendIds[1]).toBe(sendIds[0]);
+		await waitFor(() => client.getSnapshot().threadId === 'thread-1');
+	});
+
+	it('looks a member up only when it is new', async () => {
+		await startChat();
+		const fetched = () =>
+			requests('GET', '/v1/threads/thread-1').filter(
+				({ path }) => path === '/v1/threads/thread-1',
+			).length;
+		const before = fetched();
+
+		operatorJoins();
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		expect(fetched()).toBe(before + 1);
+		operatorLeaves();
+		operatorJoins();
+		await new Promise((resolve) => setTimeout(resolve, 300));
+
+		expect(fetched()).toBe(before + 1);
+	});
+
+	it('sends typing only once the thread exists', async () => {
+		const client = openClient();
+		await client.connect();
+
+		client.typing.notify('Hel');
+		expect(requests('POST', '/v1/threads/')).toHaveLength(0);
+
+		await client.messages.send({
+			body: 'Hello',
+		});
+		await waitFor(() => client.getSnapshot().threadId === 'thread-1');
+		client.typing.notify('Hel');
+
+		await waitFor(
+			() => requests('POST', '/v1/threads/thread-1/typing').length === 1,
+		);
+	});
+
+	it('reports the connection as the sdk sees it, back after a drop', async () => {
+		const client = openClient();
+		const states: string[] = [];
+		client.on('connection', (state) => states.push(state));
+
+		await client.connect();
+		dropConnection();
+		await waitFor(() => states.at(-1) === 'connected' && states.length > 3);
+
+		expect(states.slice(0, 3)).toEqual([
+			'connecting',
+			'authenticating',
+			'connected',
+		]);
+		expect(states).toContain('reconnecting');
+	});
+
+	it('presses a single-use button once', async () => {
+		const client = await startChat();
+		operatorAsks({
+			singleUse: true,
+		});
+		await waitFor(() =>
+			client
+				.getSnapshot()
+				.messages.some(({ body }) => body === 'Was it helpful?'),
+		);
+		const asked = client
+			.getSnapshot()
+			.messages.find(({ body }) => body === 'Was it helpful?');
+
+		await client.interactive.press(asked?.id ?? '', 'yes');
+		const again = await client.interactive
+			.press(asked?.id ?? '', 'no')
+			.catch((error: unknown) => error);
+
+		expect(again).toMatchObject({
+			code: WidgetErrorCode.BadRequest,
+		});
+		expect(requests('POST', '/v1/messages/interactive/')).toHaveLength(1);
+	});
+
+	it('stops following the other tabs once destroyed', async () => {
+		// two tabs of the site: the tab channel is named by the channel id
+		const destroyed = openClient();
+		const other = openClient();
+		await destroyed.connect();
+		let resets = 0;
+		destroyed.on('reset', () => {
+			resets += 1;
+		});
+
+		destroyed.destroy();
+		other.reset();
+		await new Promise((resolve) => setTimeout(resolve, 50));
+
+		expect(resets).toBe(0);
+	});
+
+	it('stays connecting while the first connect is retried', async () => {
+		answerWith('post', '/v1/auth/token', 503, {
+			once: true,
+		});
+		const client = openClient();
+		const states: string[] = [];
+		client.on('connection', (state) => states.push(state));
+
+		await client.connect();
+
+		expect(states).not.toContain('reconnecting');
+		expect(states.at(-1)).toBe('connected');
+	});
+
+	it('retries the first message once when asked twice', async () => {
+		const client = openClient();
+		await client.connect();
+		answerWith('post', '/v1/messages/text', 500, {
+			once: true,
+		});
+		await client.messages
+			.send({
+				body: 'Twice',
+			})
+			.catch(() => {});
+		const [failed] = client.getSnapshot().messages;
+
+		await Promise.all([
+			client.messages.retry(failed?.id ?? ''),
+			client.messages.retry(failed?.id ?? ''),
+		]);
+
+		const sends = requests('POST', '/v1/messages/text').filter(
+			({ body }) => JSON.parse(body).body === 'Twice',
+		);
+		expect(sends).toHaveLength(2);
+	});
+
+	it('uploads to the mediaUrl it is given', async () => {
+		const client = createClient({
+			baseUrl: MOCK_BASE_URL,
+			mediaUrl: '/custom/media',
+			channelId: 'test-channel',
+			auth: {
+				issuer: 'https://test.webitel.local',
+			},
+		});
+		clients.push(client);
+		await client.connect();
+		await client.messages.send({
+			body: 'Hello',
+		});
+		answerWith('post', '/custom/media', 500);
+
+		const error = await client.messages
+			.send({
+				attachments: {
+					type: 'documents',
+					files: file('a.txt', 'aaa'),
+				},
+			})
+			.catch((cause: unknown) => cause);
+
+		expect(requests('POST', '/custom/media')).toHaveLength(1);
+		expect(requests('POST', '/im/media')).toHaveLength(0);
+		expect(error).toMatchObject({
+			code: WidgetErrorCode.UploadFailed,
+		});
+	});
+
+	it('gives WidgetErrors from the rest of the API too', async () => {
+		const client = await startChat();
+		answerWith('post', '/v1/threads/:threadId/variables', 500);
+
+		const error = await client.variables
+			.set({
+				cart: '3',
+			})
+			.catch((cause: unknown) => cause);
+
+		expect(error).toBeInstanceOf(WidgetError);
+		expect(error).toMatchObject({
+			code: WidgetErrorCode.Server,
+			status: 500,
+		});
+	});
+
+	it('rejects, not throws, what needs a thread before there is one', async () => {
+		const client = openClient();
+		await client.connect();
+
+		const edited = client.messages.edit('m-1', 'Hi');
+		const reacted = client.reactions.set('m-1', '👍');
+
+		await expect(edited).rejects.toMatchObject({
+			code: WidgetErrorCode.BadRequest,
+		});
+		await expect(reacted).rejects.toMatchObject({
+			code: WidgetErrorCode.BadRequest,
+		});
+	});
+
+	it('keeps a failed first message: another one waits until it is retried or deleted', async () => {
+		const client = openClient();
+		await client.connect();
+		answerWith('post', '/v1/messages/text', 500, {
+			once: true,
+		});
+		await client.messages
+			.send({
+				body: 'Lost?',
+			})
+			.catch(() => {});
+
+		const second = await client.messages
+			.send({
+				body: 'Second',
+			})
+			.catch((error: unknown) => error);
+
+		expect(second).toMatchObject({
+			code: WidgetErrorCode.BadRequest,
+		});
+		expect(client.getSnapshot().messages.map(({ body }) => body)).toEqual([
+			'Lost?',
+		]);
+	});
+
+	it('sends at once after a reset, not after the start it dropped', async () => {
+		const client = openClient();
+		await client.connect();
+		server.use(
+			http.post(`${MOCK_BASE_URL}/v1/messages/text`, async () => {
+				await delay('infinite');
+				return new HttpResponse(null);
+			}),
+		);
+		void client.messages
+			.send({
+				body: 'Hanging',
+			})
+			.catch(() => {});
+		await waitFor(() => requests('POST', '/v1/messages/text').length === 1);
+
+		client.reset();
+		await client.connect();
+		void client.messages
+			.send({
+				body: 'After reset',
+			})
+			.catch(() => {});
+
+		await waitFor(() => requests('POST', '/v1/messages/text').length === 2);
+	});
+
+	it('can be reset after it was destroyed', async () => {
+		const client = openClient();
+		await client.connect();
+
+		client.destroy();
+
+		expect(() => client.reset()).not.toThrow();
+	});
+
+	it('drops the chat it was loading on a reset', async () => {
+		await startChat();
+		const client = openClient();
+		let answer = () => {};
+		const held = new Promise<void>((resolve) => {
+			answer = resolve;
+		});
+		let asked = false;
+		server.use(
+			http.get(`${MOCK_BASE_URL}/v1/threads`, async () => {
+				asked = true;
+				await held;
+				return undefined;
+			}),
+		);
+
+		const connecting = client.connect();
+		await waitFor(() => asked);
+		client.reset();
+		answer();
+		await connecting;
+
+		expect(client.connectionState).toBe('idle');
+		expect(client.getSnapshot().threadId).toBeUndefined();
+		expect(client.getSnapshot().messages).toEqual([]);
+	});
+
+	it('does not send a waiting message after a reset', async () => {
+		const client = openClient();
+		await client.connect();
+
+		const sends = Promise.all([
+			client.messages.send({
+				body: 'one',
+			}),
+			client.messages.send({
+				body: 'two',
+			}),
+		]);
+		await waitFor(() => requests('POST', '/v1/messages/text').length > 0);
+		client.reset();
+		await sends;
+
+		expect(requests('POST', '/v1/messages/text')).toHaveLength(1);
+		expect(requests('POST', '/v1/auth/token')).toHaveLength(1);
+		expect(client.getSnapshot().threadId).toBeUndefined();
+	});
+
+	it('follows the thread once when a message is sent while the chat loads', async () => {
+		await startChat();
+		const client = openClient();
+		const connecting = client.connect();
+		await client.messages.send({
+			body: 'early',
+		});
+		await connecting;
+		await delay(200);
+
+		let changes = 0;
+		client.subscribe(() => {
+			changes += 1;
+		});
+		operatorAsks();
+		await waitFor(
+			() => client.getSnapshot().messages.at(-1)?.body === 'Was it helpful?',
+		);
+		await delay(50);
+
+		expect(changes).toBe(1);
+	});
+
+	it('reports history that failed to load', async () => {
+		await startChat();
+		const client = openClient();
+		const errors: WidgetError[] = [];
+		client.on('error', (error) => errors.push(error));
+		answerWith('get', '/v1/:threadId/messages', 500);
+
+		await client.connect();
+
+		expect(errors).toHaveLength(1);
+		expect(errors[0]).toBeInstanceOf(WidgetError);
 	});
 
 	describe('login', () => {

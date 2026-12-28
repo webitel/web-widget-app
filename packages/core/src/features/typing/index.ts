@@ -1,39 +1,50 @@
-import { createThreadTyping } from '@webitel/chat-web-sdk';
+import { createThreadTyping, type IThreadTyping } from '@webitel/chat-web-sdk';
 import type { TypingApi } from '../../types/client';
 import type { FeatureContext } from '../types';
 
 export function createTypingFeature(ctx: FeatureContext): TypingApi {
-	const { sdk, store, socket } = ctx;
-	const threadId = () => store.getSnapshot().threadId;
+	const { sdk, store, socket, emitter } = ctx;
+	let threadId: string | undefined;
+	let typing: IThreadTyping | undefined;
 
-	const typing = createThreadTyping({
-		thread: {
-			get id() {
-				return threadId() ?? '';
-			},
-			async sendTyping(params = {}) {
-				const id = threadId();
-				if (id) await sdk.messages.sendTyping(id, params);
-			},
-		},
-		socket: socket.client,
-	});
-
-	typing.subscribe(() => {
-		ctx.emitter.emit(
+	const emit = () => {
+		emitter.emit(
 			'typing',
-			typing.getSnapshot().typing.map(({ member, previewText }) => ({
+			(typing?.getSnapshot().typing ?? []).map(({ member, previewText }) => ({
 				name: member.contact?.name,
 				previewText,
 			})),
 		);
+	};
+
+	const follow = (id: string) => {
+		const next = createThreadTyping({
+			thread: {
+				id,
+				sendTyping: async (params = {}) => {
+					await sdk.messages.sendTyping(id, params);
+				},
+			},
+			socket: socket.client,
+		});
+		next.subscribe(emit);
+		return next;
+	};
+
+	store.subscribe(() => {
+		const next = store.getSnapshot().threadId;
+		if (next === threadId) return;
+		threadId = next;
+		typing?.dispose();
+		typing = next ? follow(next) : undefined;
+		emit();
 	});
 
-	ctx.emitter.on('message', ({ author }) => {
-		if (author === 'self') typing.stopTyping();
+	emitter.on('message', ({ author }) => {
+		if (author === 'self') typing?.stopTyping();
 	});
 
 	return {
-		notify: typing.notifyTyping,
+		notify: (previewText) => typing?.notifyTyping(previewText),
 	};
 }

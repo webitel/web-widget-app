@@ -6,6 +6,7 @@ import type {
 	MessageUploadOptions,
 } from '@webitel/chat-web-sdk';
 import type { WidgetError } from '../shared/errors';
+import type { ConnectionState } from '../shared/types';
 import type { AuthProvider, CaptchaOptions, IdentityAuth } from './auth';
 import type { ChatState } from './chat';
 import type { WidgetMessage } from './message';
@@ -15,19 +16,13 @@ export interface ClientOptions {
 	baseUrl: string;
 	// Defaults to wss://<baseUrl host>/im/ws.
 	socketUrl?: string | undefined;
+	// Where files are uploaded. Defaults to /im/media at the baseUrl host.
+	mediaUrl?: string | undefined;
 	channelId: string;
 	auth: AuthProvider | IdentityAuth;
 	captcha?: CaptchaOptions;
 	storage?: KeyValueStorage;
 }
-
-export type ConnectionState =
-	| 'idle'
-	| 'connecting'
-	| 'authenticating'
-	| 'connected'
-	| 'reconnecting'
-	| 'disconnected';
 
 export type Variables = Record<string, string>;
 
@@ -96,6 +91,8 @@ export interface WebWidgetClient {
 	// it expires, and on every page load. After an auth error, call login and
 	// then connect. Another customer's token loads that customer's chat.
 	login(token: string): Promise<void>;
+	// For good: also stops following the other tabs. A new client takes its place.
+	destroy(): void;
 	reset(): void;
 	getSnapshot(): ChatState;
 	subscribe(listener: () => void): () => void;

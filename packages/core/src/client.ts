@@ -8,10 +8,11 @@ import { createVariablesFeature } from './features/variables';
 import { createSession } from './session';
 import { getDeviceId } from './shared/device';
 import { createEmitter } from './shared/emitter';
-import { toWidgetError } from './shared/errors';
+import { toRequestError, toWidgetError } from './shared/errors';
 import { createStorage } from './shared/storage';
 import { createTabChannel } from './shared/tab-channel';
 import { createTabLock } from './shared/tab-lock';
+import { ConnectionState } from './shared/types';
 import { initialChatState } from './store/chat';
 import { createStore } from './store/create-store';
 import { createSdk } from './transport/sdk';
@@ -19,7 +20,6 @@ import { createSocket } from './transport/socket';
 import type {
 	ClientEvents,
 	ClientOptions,
-	ConnectionState,
 	WebWidgetClient,
 } from './types/client';
 
@@ -33,7 +33,7 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		});
 	const store = createStore(initialChatState);
 	const tabs = createTabChannel(tabScope);
-	let connectionState: ConnectionState = 'idle';
+	let connectionState: ConnectionState = ConnectionState.Idle;
 
 	const setConnectionState = (next: ConnectionState) => {
 		if (next === connectionState) return;
@@ -51,6 +51,8 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 
 	const sdk = createSdk({
 		baseUrl: options.baseUrl,
+		// the IM gateway's media endpoint at the host root takes the guest's token
+		mediaUrl: options.mediaUrl ?? '/im/media',
 		clientId: options.channelId,
 		deviceId: () => getDeviceId(storage),
 		token: tokens,
@@ -93,7 +95,8 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		sdk,
 		store,
 		emitter,
-		report: (error) => emitter.emit('error', toWidgetError(error)),
+		report: (error) =>
+			emitter.emit('error', toWidgetError(toRequestError(error))),
 		session,
 		socket,
 	};
@@ -109,7 +112,7 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		chat.reset();
 		session.reset();
 		store.setState(() => initialChatState);
-		setConnectionState('idle');
+		setConnectionState(ConnectionState.Idle);
 		emitter.emit('reset', undefined);
 	};
 	tabs.onReset(resetLocal);
@@ -117,7 +120,10 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 	const reloadAsCustomer = async () => {
 		chat.reset();
 		store.setState(() => initialChatState);
-		if (connectionState === 'idle' || connectionState === 'disconnected') {
+		if (
+			connectionState === ConnectionState.Idle ||
+			connectionState === ConnectionState.Disconnected
+		) {
 			return;
 		}
 		socket.restart();
@@ -132,25 +138,38 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		get connectionState() {
 			return connectionState;
 		},
-		messages: chat.messages,
-		variables,
+		messages: {
+			send: withWidgetErrors(chat.messages.send),
+			sendLocation: withWidgetErrors(chat.messages.sendLocation),
+			sendContact: withWidgetErrors(chat.messages.sendContact),
+			retry: withWidgetErrors(chat.messages.retry),
+			edit: withWidgetErrors(chat.messages.edit),
+			delete: withWidgetErrors(chat.messages.delete),
+			revisions: withWidgetErrors(chat.messages.revisions),
+			loadOlder: withWidgetErrors(chat.messages.loadOlder),
+			markRead: chat.messages.markRead,
+		},
+		variables: {
+			set: withWidgetErrors(variables.set),
+			get: variables.get,
+		},
 		reactions: {
-			set: chat.react,
-			clear: (messageId) => chat.react(messageId, ''),
+			set: withWidgetErrors(chat.react),
+			clear: withWidgetErrors((messageId) => chat.react(messageId, '')),
 		},
 		typing,
 		interactive: {
-			press: chat.press,
+			press: withWidgetErrors(chat.press),
 		},
-		async connect() {
+		connect: withWidgetErrors(async () => {
 			await socket.connect();
 			await chat.load();
-		},
+		}),
 		disconnect() {
 			socket.disconnect();
 			tokens.stop();
 		},
-		async login(token) {
+		login: withWidgetErrors(async (token) => {
 			const result = await tokens.login(token, (guest) =>
 				linkGuest(token, guest),
 			);
@@ -158,6 +177,14 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 			if (result === 'renewed') return;
 			tabs.announceLogin();
 			await reloadAsCustomer();
+		}),
+		destroy() {
+			socket.disconnect();
+			tokens.stop();
+			chat.reset();
+			// typing follows the store's thread, so it stops too
+			store.setState(() => initialChatState);
+			tabs.close();
 		},
 		reset() {
 			storage.clear();
@@ -167,5 +194,18 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		getSnapshot: store.getSnapshot,
 		subscribe: store.subscribe,
 		on: emitter.on,
+	};
+}
+
+// The sdk rejects with its own request errors; the app gets WidgetErrors.
+function withWidgetErrors<Args extends unknown[], Result>(
+	method: (...args: Args) => Promise<Result>,
+) {
+	return async (...args: Args): Promise<Result> => {
+		try {
+			return await method(...args);
+		} catch (error) {
+			throw toRequestError(error);
+		}
 	};
 }

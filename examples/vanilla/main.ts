@@ -26,10 +26,13 @@ async function getOptions(): Promise<ClientOptions> {
 		await startMockServer();
 		return mockOptions;
 	}
+	if (!env.VITE_CHANNEL_ID) {
+		throw new Error('Set VITE_CHANNEL_ID in .env.local');
+	}
 	const options: ClientOptions = {
 		baseUrl: env.VITE_BASE_URL,
 		socketUrl: env.VITE_SOCKET_URL,
-		channelId: env.VITE_CHANNEL_ID ?? '',
+		channelId: env.VITE_CHANNEL_ID,
 		auth: {
 			issuer: env.VITE_ISSUER ?? '',
 		},

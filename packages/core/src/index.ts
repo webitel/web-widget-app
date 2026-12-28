@@ -3,7 +3,7 @@ export { createClient } from './client';
 export { WidgetError } from './shared/errors';
 export { createStorage } from './shared/storage';
 export type { CreateStorageOptions } from './shared/types';
-export { WidgetErrorCode } from './shared/types';
+export { ConnectionState, WidgetErrorCode } from './shared/types';
 export { countUnread } from './store/chat';
 export type * from './types/auth';
 export type * from './types/chat';

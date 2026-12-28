@@ -18,6 +18,7 @@ import { defineWebitelChat } from '@webitel/web-widget-ui';
 const client = createClient({
 	baseUrl: 'https://example.webitel.com/api',
 	channelId: 'your-widget-channel',
+	// optional: socketUrl and mediaUrl default to /im/ws and /im/media at the baseUrl host
 	auth: { getToken: () => fetchTokenFromYourBackend() },
 });
 
@@ -39,6 +40,9 @@ await client.login(customerJwt);
 
 // when the client logs out on the site: the stored token is removed
 client.reset();
+
+// when the page drops the widget for good (an SPA route): a new client takes its place
+client.destroy();
 ```
 
 ## Development
