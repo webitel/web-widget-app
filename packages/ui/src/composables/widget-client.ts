@@ -2,6 +2,7 @@ import {
 	type ChatState,
 	type ConnectionState,
 	countUnread,
+	type Message,
 	type WebWidgetClient,
 } from '@webitel/web-widget-core';
 import {
@@ -21,6 +22,8 @@ export type WidgetClientState = {
 	connectionState: Readonly<Ref<ConnectionState>>;
 	chat: Readonly<Ref<ChatState>>;
 	unreadCount: ComputedRef<number>;
+	/** Calls `handler` for each new message of whichever client is set; returns a function that stops it. */
+	onMessage(handler: (message: Message) => void): () => void;
 };
 
 const EMPTY_CHAT: ChatState = {
@@ -34,13 +37,14 @@ const WIDGET_CLIENT_KEY: InjectionKey<WidgetClientState> = Symbol(
 	'webitel-web-widget-client',
 );
 
-// [Claude] Follows the client the site sets on the element, also when it swaps it for another one or clears it. Subscriptions end with the calling scope, i.e. when the element leaves the page.
+// [Claude] The only place the widget reacts to its `client` prop: the site may set, replace or clear it at any time, and every subscription to the old client ends here before the new one is followed. Components read the client through this state instead of subscribing to it themselves. Subscriptions also end with the calling scope, i.e. when the element leaves the page.
 export const createWidgetClientState = (
 	client: Readonly<Ref<WebWidgetClient | null>>,
 ): WidgetClientState => {
 	// [Claude] shallowRef: core's snapshots are immutable and replaced on every change, so deep reactivity would only add proxies.
 	const connectionState = shallowRef<ConnectionState>('idle');
 	const chat = shallowRef<ChatState>(EMPTY_CHAT);
+	const messageHandlers = new Set<(message: Message) => void>();
 
 	watch(
 		client,
@@ -56,6 +60,11 @@ export const createWidgetClientState = (
 				}),
 				current.on('connection', (state) => {
 					connectionState.value = state;
+				}),
+				current.on('message', (message) => {
+					for (const handler of messageHandlers) {
+						handler(message);
+					}
 				}),
 			];
 			onCleanup(() => {
@@ -74,6 +83,12 @@ export const createWidgetClientState = (
 		connectionState,
 		chat,
 		unreadCount: computed(() => countUnread(chat.value)),
+		onMessage: (handler) => {
+			messageHandlers.add(handler);
+			return () => {
+				messageHandlers.delete(handler);
+			};
+		},
 	};
 };
 

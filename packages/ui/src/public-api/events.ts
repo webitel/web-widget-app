@@ -1,5 +1,6 @@
-import type { Message, WebWidgetClient } from '@webitel/web-widget-core';
-import { type Ref, useHost, watch } from 'vue';
+import type { Message } from '@webitel/web-widget-core';
+import { onScopeDispose, type Ref, useHost, watch } from 'vue';
+import type { WidgetClientState } from '../composables/widget-client';
 
 /** Names of the DOM events `<webitel-web-widget>` dispatches. */
 export const WebitelWebWidgetEvent = {
@@ -30,13 +31,11 @@ export type WebitelWebWidgetEventMap = {
 
 // [Claude] Standard DOM events from the host element, so any framework on the site can listen. `composed` lets them cross the shadow boundary, `bubbles` lets a listener sit on a parent.
 export const useHostEvents = ({
-	client,
+	clientState,
 	isOpen,
-	unreadCount,
 }: {
-	client: Readonly<Ref<WebWidgetClient | null>>;
+	clientState: WidgetClientState;
 	isOpen: Readonly<Ref<boolean>>;
-	unreadCount: Readonly<Ref<number>>;
 }): void => {
 	const host = useHost();
 
@@ -60,27 +59,18 @@ export const useHostEvents = ({
 		);
 	});
 
-	watch(unreadCount, (count) => {
+	watch(clientState.unreadCount, (count) => {
 		dispatch(WebitelWebWidgetEvent.UNREAD, {
 			count,
 		});
 	});
 
-	watch(
-		client,
-		(current, _previous, onCleanup) => {
-			if (!current) {
-				return;
-			}
-			const stop = current.on('message', (message) => {
-				dispatch(WebitelWebWidgetEvent.MESSAGE, {
-					message,
-				});
+	// [Claude] Through the client state, which follows whichever client is set (composables/widget-client.ts), so a swapped client needs nothing here.
+	onScopeDispose(
+		clientState.onMessage((message) => {
+			dispatch(WebitelWebWidgetEvent.MESSAGE, {
+				message,
 			});
-			onCleanup(stop);
-		},
-		{
-			immediate: true,
-		},
+		}),
 	);
 };
