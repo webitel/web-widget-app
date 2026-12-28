@@ -9,5 +9,7 @@ export type { WebitelWebWidgetEventMap } from './public-api/events';
 export {
 	init,
 	type WebitelWebWidget,
+	type WebitelWebWidgetClientOptions,
 	type WebitelWebWidgetOptions,
+	type WebitelWebWidgetUiOptions,
 } from './public-api/init';

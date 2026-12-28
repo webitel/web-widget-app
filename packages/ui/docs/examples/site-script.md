@@ -13,11 +13,13 @@ the fonts load from the `fonts/` folder next to it, so nothing else is needed.
 			import { init, WebitelWebWidgetEvent } from 'https://widget.example.com/webitel-web-widget/webitel-web-widget.js';
 
 			const widget = init({
-				baseUrl: 'https://example.webitel.com',
-				channelId: 'your-widget-channel',
-				issuer: 'https://example.com',
-				recaptchaSiteKey: 'your-site-key', // only if the Application requires a captcha
-				// loadFonts: false, // no widget fonts: the browser's default sans-serif
+				client: {
+					baseUrl: 'https://example.webitel.com',
+					channelId: 'your-widget-channel',
+					issuer: 'https://example.com',
+					recaptchaSiteKey: 'your-site-key', // only if the Application requires a captcha
+				},
+				// ui: { loadWebitelFonts: false }, // no Webitel fonts: the browser's default sans-serif
 			});
 
 			widget.ready.catch((error) => console.error('Chat is unavailable:', error.code));
@@ -39,7 +41,7 @@ takes `<html lang>` (here `uk`), then the browser's languages, then English.
 |---|---|
 | page load | `webitel-web-widget.js`; for a language other than English, also PrimeVue's texts for it (about 2 KB) |
 | first open of the chat window | the window's chunk, from the same folder |
-| when widget text first appears | the font files it needs, from `fonts/` next to the script (none with `loadFonts: false`) |
+| when widget text first appears | the font files it needs, from `fonts/` next to the script (none with `loadWebitelFonts: false`) |
 
 ## Hosting
 
