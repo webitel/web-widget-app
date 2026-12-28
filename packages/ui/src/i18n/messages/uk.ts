@@ -1,6 +1,20 @@
 import type { WidgetMessages } from './en';
 
-// [Claude] Waiting for BA's translations; until then the widget's texts fall back to English.
-const uk: Partial<WidgetMessages> = {};
+// [Claude] BA provides the texts in English, Ukrainian and Russian (Confluence "dft. Widget SDK UI" → Локалізація); strings its table doesn't have yet are translated by the team.
+const uk: WidgetMessages = {
+	widget: {
+		launcher: {
+			open: 'Відкрити чат',
+			close: 'Закрити чат',
+		},
+		window: {
+			label: 'Чат',
+			close: 'Закрити чат',
+		},
+		footer: {
+			poweredBy: 'На базі {brand}',
+		},
+	},
+};
 
 export default uk;

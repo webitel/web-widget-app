@@ -27,15 +27,19 @@ The site may or may not know the visitor's language.
 
 - **Which language:** the site's `language` (`init`'s `ui.language`, `<webitel-web-widget>`
   prop or attribute), then the page's `<html lang>`, then the browser's
-  languages, then English. Region and case are ignored (`uk-UA` → `uk`), `kk`
-  reads as `kz`. Changing the prop or attribute switches the widget live.
+  language, then English. The value goes to vue-i18n as it is: vue-i18n drops
+  the region itself (`uk-UA` finds the `uk` texts) and falls back to English
+  for a language the widget has no texts for. Only PrimeVue's texts need an
+  exact code, so their loader takes the base (`uk-UA` → `uk`), English
+  otherwise. Changing the prop or attribute switches the widget live.
 - **One vue-i18n instance** created in `install-ui.ts`, in ui-sdk's own mode
   (`legacy: false`, English fallback), so ui-sdk and ui-chats components can
   share it later. The widget's texts sit under `widget.*` to stay clear of
-  theirs. Each language has its file in `src/i18n/messages/`; only English has
-  texts for now, the others are empty objects until BA delivers the
-  translations, and fall back to English (PrimeVue's texts are already per
-  language).
+  theirs. Each language has its file in `src/i18n/messages/` with every text:
+  BA provides English, Ukrainian and Russian (Confluence "dft. Widget SDK UI" →
+  Локалізація), the other six languages, and strings BA's table doesn't have
+  yet, are translated by the team. PrimeVue's texts come per language from
+  `primelocale`.
 - **Inside a custom element** vue-i18n finds the instance through
   `I18nInjectionKey`, not through what `app.use()` registers, so the instance is
   also `provide`d under that key; without it `useI18n()` throws
@@ -55,7 +59,6 @@ The site may or may not know the visitor's language.
   and the runtime-only build could take ~10 KB back if the budget gets tight.
 - The size check counts every language's PrimeVue file as "on open" (~16 KB in
   total); a visitor downloads one, about 2 KB.
-- BA's translations fill the empty `src/i18n/messages/<language>.ts` files;
-  they are typed against `en.ts`, so a misspelled key fails the type check.
-  Once a language is complete, its type can switch from
-  `Partial<WidgetMessages>` to `WidgetMessages` to make missing keys fail too.
+- Every language file is typed as `WidgetMessages` (from `en.ts`), so a new text
+  fails the type check until every language has it, and a misspelled key fails
+  too. A new text needs its translations in the same change.

@@ -46,7 +46,7 @@ const WidgetWindow = defineAsyncComponent(() => import('./widget-window.vue'));
 const props = withDefaults(
 	defineProps<{
 		client?: WebWidgetClient | null;
-		/** Interface language (`uk`, `en`, …). Without it: the page's `<html lang>`, then the browser's languages, then English. */
+		/** Interface language (`uk`, `en`, …). Without it: the page's `<html lang>`, then the browser's language, then English. */
 		language?: string | null;
 		/** Webitel's fonts, loaded by the site script only (npm: the site's `fonts.css` import). `false`: none is declared or downloaded, and text uses the browser's default sans-serif. A string from the `load-webitel-fonts` attribute, where "false" would otherwise read as true. */
 		loadWebitelFonts?: boolean | string;
