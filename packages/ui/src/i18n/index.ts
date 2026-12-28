@@ -1,6 +1,6 @@
 import type { PrimeVueConfiguration } from 'primevue/config';
 import { createI18n } from 'vue-i18n';
-import { DEFAULT_LANGUAGE, type Language } from './languages';
+import { DEFAULT_LANGUAGE, type Language, toLanguage } from './languages';
 import en, { type WidgetMessages } from './messages/en';
 import es from './messages/es';
 import kz from './messages/kz';
@@ -13,7 +13,7 @@ import vi from './messages/vi';
 
 export { type Language, resolveLanguage } from './languages';
 
-// [Claude] One file per language in ./messages, all bundled: a few short strings each. Only English has texts until BA delivers the translations; empty languages fall back to it.
+// [Claude] One file per language, all bundled: a few short strings each. Every language has every text (the type checks it); English is still the fallback for a language the widget doesn't have.
 const MESSAGES = {
 	en,
 	uk,
@@ -24,7 +24,7 @@ const MESSAGES = {
 	ro,
 	uz,
 	vi,
-} satisfies Record<Language, Partial<WidgetMessages>>;
+} satisfies Record<Language, WidgetMessages>;
 
 // [Claude] Same mode as @webitel/ui-sdk's own i18n (Composition API, English fallback), so ui-sdk and ui-chats components can use this instance; the widget's texts sit under `widget.*` to keep clear of theirs.
 export const createWidgetI18n = () =>
@@ -50,6 +50,5 @@ const PRIMEVUE_LOCALES: Record<Language, () => Promise<PrimevueLocale>> = {
 	vi: () => import('primelocale/js/vi.js').then((module) => module.vi),
 };
 
-export const loadPrimevueLocale = (
-	language: Language,
-): Promise<PrimevueLocale> => PRIMEVUE_LOCALES[language]();
+export const loadPrimevueLocale = (language: string): Promise<PrimevueLocale> =>
+	PRIMEVUE_LOCALES[toLanguage(language)]();

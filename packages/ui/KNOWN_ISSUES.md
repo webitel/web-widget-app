@@ -18,9 +18,3 @@ ui-sdk's `WtButton` injects `darkMode`, which only ui-sdk's default install
 provides; the lean install the widget uses doesn't. Vue warns in development;
 the button works. **Fix:** a default for the injection in ui-sdk, or the lean
 install providing it.
-
-## Texts only in English
-
-The widget's own texts exist only in English; the other eight languages are
-empty and fall back to it ([ADR 0010](docs/adr/0010-languages.md)). **Fix:**
-the translations from BA.

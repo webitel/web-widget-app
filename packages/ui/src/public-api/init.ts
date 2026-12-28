@@ -23,7 +23,7 @@ export type WebitelWebWidgetClientOptions = {
 
 /** What `init()` sets on `<webitel-web-widget>`. */
 export type WebitelWebWidgetUiOptions = {
-	/** Interface language (`uk`, `en`, …). Without it: the page's `<html lang>`, then the browser's languages, then English. */
+	/** Interface language (`uk`, `en`, …). Without it: the page's `<html lang>`, then the browser's language, then English. */
 	language?: string;
 	/** Load the widget's own fonts (Webitel's Montserrat and Work Sans) next to the site script. `false`: none is declared or downloaded, and text uses the browser's default sans-serif. Default `true`. The npm package never loads them itself: there the site imports `@webitel/web-widget-ui/fonts.css`, or doesn't. */
 	loadWebitelFonts?: boolean;

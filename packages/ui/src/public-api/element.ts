@@ -7,7 +7,7 @@ export const WEBITEL_WEB_WIDGET_TAG = 'webitel-web-widget';
 
 export type WebitelWebWidgetProps = {
 	client: WebWidgetClient | null;
-	/** Interface language (`uk`, `en`, `ru`, `es`, `kz`, `pl`, `ro`, `uz`, `vi`). Without it: the page's `<html lang>`, then the browser's languages, then English. Also settable as the `language` attribute. */
+	/** Interface language (`uk`, `en`, `ru`, `es`, `kz`, `pl`, `ro`, `uz`, `vi`). Without it: the page's `<html lang>`, then the browser's language, then English. Also settable as the `language` attribute. */
 	language: string | null;
 	/** Webitel's fonts (Montserrat, Work Sans), loaded by the site script only; with the npm package the site imports `@webitel/web-widget-ui/fonts.css`, or doesn't. `false`: none is declared or downloaded, and text uses the browser's default sans-serif. Default `true`. Also settable as the `load-webitel-fonts` attribute (`load-webitel-fonts="false"`). Read when the element is added to the page. */
 	loadWebitelFonts: boolean;

@@ -1,6 +1,20 @@
 import type { WidgetMessages } from './en';
 
-// [Claude] Waiting for BA's translations; until then the widget's texts fall back to English.
-const uz: Partial<WidgetMessages> = {};
+// [Claude] Translated by the team: BA provides only English, Ukrainian and Russian.
+const uz: WidgetMessages = {
+	widget: {
+		launcher: {
+			open: 'Chatni ochish',
+			close: 'Chatni yopish',
+		},
+		window: {
+			label: 'Chat',
+			close: 'Chatni yopish',
+		},
+		footer: {
+			poweredBy: '{brand} asosida ishlaydi',
+		},
+	},
+};
 
 export default uz;
