@@ -1,8 +1,9 @@
-// [Claude] The only ui-sdk icons the widget renders. build/vite-plugins/widget-icons.ts puts this list in place of ui-sdk's full one (266 icons), so `wt-icon` finds just these. An icon missing here shows as its name in plain text; add it below under the name `wt-icon` gets.
-import chatFilled from 'ui-sdk-icons/chat--filled.svg?raw';
-import close from 'ui-sdk-icons/close.svg?raw';
+// [Claude] The only ui-sdk icons the widget renders, registered through ui-sdk's lean install (install-ui.ts), so only these reach the bundle. An icon missing here shows as its name in plain text; add it below under the name `wt-icon` gets.
+import type { IconName } from '@webitel/ui-sdk/enums';
+import chatFilled from '@webitel/ui-sdk/icons/sprite/chat--filled.svg?raw';
+import close from '@webitel/ui-sdk/icons/sprite/close.svg?raw';
 
 export default {
 	'chat--filled': chatFilled,
 	close,
-} as Record<string, string>;
+} satisfies Partial<Record<IconName, string>>;
