@@ -117,21 +117,20 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 	};
 	tabs.onReset(resetLocal);
 
-	const reloadAsCustomer = async () => {
+	const switchToCustomer = async () => {
 		chat.reset();
 		store.setState(() => initialChatState);
-		if (
+		const isStopped =
 			connectionState === ConnectionState.Idle ||
-			connectionState === ConnectionState.Disconnected
-		) {
-			return;
-		}
+			connectionState === ConnectionState.Disconnected;
+		// the next connect() takes the customer's token
+		if (isStopped) return;
 		socket.restart();
 		await socket.connect();
 		await chat.load();
 	};
 	tabs.onLogin(() => {
-		reloadAsCustomer().catch(ctx.report);
+		switchToCustomer().catch(ctx.report);
 	});
 
 	return {
@@ -170,13 +169,16 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 			tokens.stop();
 		},
 		login: withWidgetErrors(async (token) => {
-			const result = await tokens.login(token, (guest) =>
+			const isOtherCustomer = await tokens.login(token, (guest) =>
 				linkGuest(token, guest),
 			);
-			// an open socket stays authorized; the next connect takes the new token
-			if (result === 'renewed') return;
-			tabs.announceLogin();
-			await reloadAsCustomer();
+			if (isOtherCustomer) {
+				tabs.announceLogin();
+				await switchToCustomer();
+			} else if (connectionState === ConnectionState.Connected) {
+				// loads only a chat that failed to load before
+				await chat.load();
+			}
 		}),
 		destroy() {
 			socket.disconnect();

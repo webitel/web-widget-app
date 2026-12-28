@@ -249,7 +249,8 @@ const addMessage = (
 	seq += 1;
 	cursor += 1;
 	const message: MockMessage = {
-		id: crypto.randomUUID(),
+		// in the order of time, as the server's ids: the sdk sorts by them
+		id: `message-${String(seq).padStart(6, '0')}`,
 		send_id: sendId,
 		thread_id: THREAD_ID,
 		seq,

@@ -3,6 +3,9 @@ import { parseBody } from '../shared/parse-body';
 import { WidgetErrorCode } from '../shared/types';
 import { widgetHeaders } from '../shared/widget-headers';
 
+// a login holds the token lock of every tab, so the link can't hang
+const LINK_TIMEOUT = 30_000;
+
 export interface LinkGuestOptions {
 	baseUrl: string;
 	clientId: string;
@@ -19,22 +22,25 @@ export function createLinkGuest({
 	const url = `${baseUrl.replace(/\/+$/, '')}/v1/account/link`;
 
 	return async (customerToken: string, guestToken: string): Promise<void> => {
-		const response = await fetch(url, {
-			method: 'POST',
-			headers: {
-				'Content-Type': 'application/json',
-				'X-Webitel-Access': customerToken,
-				...widgetHeaders(clientId, deviceId()),
-			},
-			body: JSON.stringify({
-				guest_access_token: guestToken,
-			}),
-			signal: AbortSignal.timeout(30_000),
-		}).catch((cause: unknown) => {
+		let response: Response;
+		try {
+			response = await fetch(url, {
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/json',
+					'X-Webitel-Access': customerToken,
+					...widgetHeaders(clientId, deviceId()),
+				},
+				body: JSON.stringify({
+					guest_access_token: guestToken,
+				}),
+				signal: AbortSignal.timeout(LINK_TIMEOUT),
+			});
+		} catch (cause) {
 			throw new WidgetError(WidgetErrorCode.Network, 'Network request failed', {
 				cause,
 			});
-		});
+		}
 		if (!response.ok) {
 			throw statusError(
 				response.status,

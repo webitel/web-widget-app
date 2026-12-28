@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mockJwt } from '../../../../mocks/jwt';
 import type { TokenGrant } from '../api/types';
 import { createStorage } from '../shared/storage';
 import type { TabLock } from '../shared/tab-lock';
@@ -47,6 +48,10 @@ function openTab(
 		onRefresh() {},
 	});
 }
+
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 describe('token source in several tabs', () => {
 	it('gives two tabs opened at once one guest and one token', async () => {
@@ -109,89 +114,62 @@ describe('token source in several tabs', () => {
 		tab.stop();
 	});
 
-	it('waits for the customer token another tab logs in with, after the guest was linked', async () => {
-		vi.useFakeTimers();
-		try {
-			const storage = createStorage({
-				backend: null,
-			});
-			const lock = createTestLock();
-			const server = createServer();
-			const linked = openTab(storage, lock, server.issue);
-			const loggingIn = openTab(storage, lock, server.issue);
-			const guest = loggingIn.getToken();
-			await vi.advanceTimersByTimeAsync(10);
-			await guest;
-			const link = vi.fn(async () => {});
-
-			const result = loggingIn.login('customer-jwt', link);
-			await vi.advanceTimersByTimeAsync(0);
+	it('takes the customer token another tab logs in with, after the guest was linked', async () => {
+		const storage = createStorage({
+			backend: null,
+		});
+		const lock = createTestLock();
+		const server = createServer();
+		const linked = openTab(storage, lock, server.issue);
+		const loggingIn = openTab(storage, lock, server.issue);
+		await loggingIn.getToken();
+		let token: Promise<string> | undefined;
+		const link = vi.fn(async () => {
 			linked.guestLinked();
-			const token = linked.getToken();
-			await vi.advanceTimersByTimeAsync(100);
+			token = linked.getToken();
+		});
 
-			expect(await result).toBe('linked');
-			expect(link).toHaveBeenCalledWith('access-1');
-			expect(await token).toBe('customer-jwt');
-			expect(storage.get('token')).toBeNull();
-			expect(storage.get('guest')).toBeNull();
-			expect(server.issue).toHaveBeenCalledTimes(1);
-		} finally {
-			vi.useRealTimers();
-		}
+		await loggingIn.login('customer-jwt', link);
+
+		expect(link).toHaveBeenCalledWith('access-1');
+		expect(await token).toBe('customer-jwt');
+		expect(storage.get('token')).toBeNull();
+		expect(storage.get('guest')).toBeNull();
+		expect(server.issue).toHaveBeenCalledTimes(1);
 	});
 
-	it('fails the wait when no tab logs in, then goes on as a new guest', async () => {
-		vi.useFakeTimers();
-		try {
-			const storage = createStorage({
-				backend: null,
-			});
-			const server = createServer();
-			const tab = openTab(storage, createTestLock(), server.issue);
-			const guest = tab.getToken();
-			await vi.advanceTimersByTimeAsync(10);
-			await guest;
-			const linkedGuest = storage.get('guest');
+	it('creates no guest in a tab opened during a login', async () => {
+		const storage = createStorage({
+			backend: null,
+		});
+		const lock = createTestLock();
+		const server = createServer();
+		const loggingIn = openTab(storage, lock, server.issue);
+		const opened = openTab(storage, lock, server.issue);
 
-			tab.guestLinked();
-			const token = tab.getToken().catch((error: unknown) => error);
-			await vi.advanceTimersByTimeAsync(10_000);
+		const login = loggingIn.login('customer-jwt', async () => {});
+		const token = opened.getToken();
 
-			expect(await token).toMatchObject({
-				code: 'auth',
-			});
-			const next = tab.getToken();
-			await vi.advanceTimersByTimeAsync(10);
-			expect(await next).toBe('access-2');
-			expect(storage.get('guest')).not.toBe(linkedGuest);
-		} finally {
-			vi.useRealTimers();
-		}
+		await login;
+		expect(await token).toBe('customer-jwt');
+		expect(server.issue).not.toHaveBeenCalled();
+		expect(storage.get('token')).toBeNull();
+		expect(storage.get('guest')).toBeNull();
 	});
 
-	it('stops waiting on reset, without an unhandled rejection', async () => {
-		vi.useFakeTimers();
-		try {
-			const storage = createStorage({
-				backend: null,
-			});
-			const tab = openTab(storage, createTestLock(), createServer().issue);
+	it('goes on as a new guest when the guest was linked and no tab logs in', async () => {
+		const storage = createStorage({
+			backend: null,
+		});
+		const tab = openTab(storage, createTestLock(), createServer().issue);
+		await tab.getToken();
+		const linkedGuest = storage.get('guest');
 
-			tab.guestLinked();
-			const token = tab.getToken().catch((error: unknown) => error);
-			tab.reset();
-			tab.guestLinked();
-			tab.stop();
-			await vi.advanceTimersByTimeAsync(10_000);
+		tab.guestLinked();
 
-			expect(await token).toMatchObject({
-				code: 'auth',
-			});
-			expect(vi.getTimerCount()).toBe(0);
-		} finally {
-			vi.useRealTimers();
-		}
+		expect(await tab.getToken()).toBe('access-2');
+		expect(storage.get('guest')).not.toBe(linkedGuest);
+		tab.stop();
 	});
 
 	it('links a guest once when two tabs log in at the same time', async () => {
@@ -213,8 +191,8 @@ describe('token source in several tabs', () => {
 		]);
 
 		expect(results).toEqual([
-			'linked',
-			'renewed',
+			true,
+			false,
 		]);
 		expect(link).toHaveBeenCalledTimes(1);
 		expect(link).toHaveBeenCalledWith('access-1');
@@ -227,7 +205,7 @@ describe('token source in several tabs', () => {
 		const tab = openTab(storage, createTestLock(), createServer().issue);
 		const link = vi.fn(async () => {});
 
-		expect(await tab.login('customer-jwt', link)).toBe('linked');
+		expect(await tab.login('customer-jwt', link)).toBe(true);
 		expect(link).not.toHaveBeenCalled();
 		expect(await tab.getToken()).toBe('customer-jwt');
 
@@ -244,28 +222,24 @@ describe('token source in several tabs', () => {
 
 	it('stops refreshing the guest in another tab after login', async () => {
 		vi.useFakeTimers();
-		try {
-			const storage = createStorage({
-				backend: null,
-			});
-			const lock = createTestLock();
-			const server = createServer();
-			const other = openTab(storage, lock, server.issue);
-			const loggingIn = openTab(storage, lock, server.issue);
-			const token = other.getToken();
-			await vi.advanceTimersByTimeAsync(10);
-			await token;
-			await loggingIn.login('customer-jwt', async () => {});
+		const storage = createStorage({
+			backend: null,
+		});
+		const lock = createTestLock();
+		const server = createServer();
+		const other = openTab(storage, lock, server.issue);
+		const loggingIn = openTab(storage, lock, server.issue);
+		const token = other.getToken();
+		await vi.advanceTimersByTimeAsync(10);
+		await token;
+		await loggingIn.login('customer-jwt', async () => {});
 
-			await vi.advanceTimersByTimeAsync(3_600_000);
+		await vi.advanceTimersByTimeAsync(3_600_000);
 
-			expect(server.issue).toHaveBeenCalledTimes(1);
-			expect(storage.get('guest')).toBeNull();
-			expect(storage.get('token')).toBeNull();
-			expect(await other.getToken()).toBe('customer-jwt');
-		} finally {
-			vi.useRealTimers();
-		}
+		expect(server.issue).toHaveBeenCalledTimes(1);
+		expect(storage.get('guest')).toBeNull();
+		expect(storage.get('token')).toBeNull();
+		expect(await other.getToken()).toBe('customer-jwt');
 	});
 
 	it('tells a fresh token of the same customer from another customer', async () => {
@@ -275,25 +249,12 @@ describe('token source in several tabs', () => {
 		const tab = openTab(storage, createTestLock(), createServer().issue);
 		const link = async () => {};
 
-		await tab.login(jwt('alice', 1), link);
+		await tab.login(mockJwt('alice', 1), link);
 
-		expect(await tab.login(jwt('alice', 2), link)).toBe('renewed');
-		expect(await tab.login(jwt('bob', 1), link)).toBe('switched');
-		expect(await tab.login('opaque-1', link)).toBe('switched');
-		expect(await tab.login('opaque-1', link)).toBe('renewed');
-		expect(await tab.login('opaque-2', link)).toBe('switched');
+		expect(await tab.login(mockJwt('alice', 2), link)).toBe(false);
+		expect(await tab.login(mockJwt('bob', 1), link)).toBe(true);
+		expect(await tab.login('opaque-1', link)).toBe(true);
+		expect(await tab.login('opaque-1', link)).toBe(false);
+		expect(await tab.login('opaque-2', link)).toBe(true);
 	});
 });
-
-function jwt(sub: string, issued: number): string {
-	const payload = btoa(
-		JSON.stringify({
-			sub,
-			iat: issued,
-		}),
-	)
-		.replace(/=+$/, '')
-		.replace(/\+/g, '-')
-		.replace(/\//g, '_');
-	return `e30.${payload}.signature`;
-}

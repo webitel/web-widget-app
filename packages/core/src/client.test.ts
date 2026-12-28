@@ -18,6 +18,7 @@ import {
 	operatorLeaves,
 	resetMockServer,
 } from '../../../mocks/handlers';
+import { mockJwt } from '../../../mocks/jwt';
 import { createClient } from './client';
 import { WidgetError } from './shared/errors';
 import { WidgetErrorCode } from './shared/types';
@@ -956,11 +957,11 @@ describe('client on the mocks', () => {
 
 		it('keeps the chat on a fresh token of the same customer', async () => {
 			const client = await startChat();
-			await client.login(jwt('alice', 1));
+			await client.login(mockJwt('alice', 1));
 			await waitFor(() => client.connectionState === 'connected');
 			const loads = requests('GET', '/v1/threads').length;
 
-			await client.login(jwt('alice', 2));
+			await client.login(mockJwt('alice', 2));
 			await client.messages.send({
 				body: 'With the fresh token',
 			});
@@ -971,21 +972,48 @@ describe('client on the mocks', () => {
 				requests('POST', '/v1/messages/text')
 					.at(-1)
 					?.headers.get('X-Webitel-Access'),
-			).toBe(jwt('alice', 2));
+			).toBe(mockJwt('alice', 2));
+		});
+
+		it('loads the chat on the next login when it failed to load', async () => {
+			const client = await startChat();
+			server.use(
+				http.get(
+					`${MOCK_BASE_URL}/v1/threads`,
+					() =>
+						new HttpResponse(null, {
+							status: 500,
+						}),
+					{
+						once: true,
+					},
+				),
+			);
+			const error = await client.login(JWT).catch((cause: unknown) => cause);
+			expect(error).toMatchObject({
+				code: WidgetErrorCode.Server,
+			});
+			expect(client.getSnapshot().messages).toEqual([]);
+
+			await client.login(JWT);
+
+			expect(client.getSnapshot().threadId).toBe('thread-1');
+			expect(client.getSnapshot().messages.length).toBeGreaterThan(0);
+			expect(requests('POST', '/v1/account/link')).toHaveLength(1);
 		});
 
 		it("loads another customer's chat", async () => {
 			const client = await startChat();
-			await client.login(jwt('alice', 1));
+			await client.login(mockJwt('alice', 1));
 			await waitFor(() => client.connectionState === 'connected');
 			const loads = requests('GET', '/v1/threads').length;
 
-			await client.login(jwt('bob', 1));
+			await client.login(mockJwt('bob', 1));
 
 			expect(requests('GET', '/v1/threads')).toHaveLength(loads + 1);
 			expect(
 				requests('GET', '/v1/threads').at(-1)?.headers.get('X-Webitel-Access'),
-			).toBe(jwt('bob', 1));
+			).toBe(mockJwt('bob', 1));
 			expect(requests('POST', '/v1/account/link')).toHaveLength(1);
 		});
 
@@ -1049,16 +1077,3 @@ describe('client on the mocks', () => {
 		});
 	});
 });
-
-function jwt(sub: string, issued: number): string {
-	const payload = btoa(
-		JSON.stringify({
-			sub,
-			iat: issued,
-		}),
-	)
-		.replace(/=+$/, '')
-		.replace(/\+/g, '-')
-		.replace(/\//g, '_');
-	return `e30.${payload}.signature`;
-}

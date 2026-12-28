@@ -7,16 +7,14 @@ import type { KeyValueStorage } from '../types/storage';
 export interface TokenSource extends TokenProvider {
 	stop(): void;
 	reset(): void;
-	// Links the guest, if any, once across tabs; then every tab uses the customer's token.
-	login(token: string, link: LinkGuest): Promise<LoginResult>;
+	// Links the guest, if any, once across tabs; then every tab uses the customer's
+	// token. False for a fresh token of the same customer: the chat stays as it is.
+	login(token: string, link: LinkGuest): Promise<boolean>;
 	// the server linked the guest: its token no longer works
 	guestLinked(): void;
 }
 
 export type LinkGuest = (guestToken: string) => Promise<void>;
-
-// renewed: a fresh token of the same customer
-export type LoginResult = 'linked' | 'switched' | 'renewed';
 
 export interface TokenSourceOptions {
 	auth: AuthProvider | IdentityAuth;

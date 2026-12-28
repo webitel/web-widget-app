@@ -5,14 +5,12 @@ import { WidgetErrorCode } from '../shared/types';
 import type { IdentityAuth, WidgetUser } from '../types/auth';
 import type { KeyValueStorage } from '../types/storage';
 import {
-	createCustomerWait,
+	isSameCustomer,
 	readCustomerToken,
 	saveCustomerToken,
-	toLoginResult,
 } from './customer';
 import type {
 	LinkGuest,
-	LoginResult,
 	StoredToken,
 	TokenSource,
 	TokenSourceOptions,
@@ -48,9 +46,8 @@ function createIdentityTokenSource(
 	{ storage, lock, issue, onRefresh }: TokenSourceOptions,
 ): TokenSource {
 	let token = readStoredToken(storage);
-	let pending: Promise<StoredToken> | undefined;
+	let pending: Promise<string> | undefined;
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	const customerWait = createCustomerWait(storage);
 
 	const claims = (): IdentityClaims => {
 		const user: WidgetUser = auth.user ?? {
@@ -75,7 +72,7 @@ function createIdentityTokenSource(
 		(stored.expiresAt === undefined ||
 			stored.expiresAt - REFRESH_MARGIN > Date.now());
 
-	const save = (issued: IssuedToken, sub: string): StoredToken => {
+	const save = (issued: IssuedToken, sub: string): string => {
 		token = {
 			sub,
 			accessToken: issued.accessToken,
@@ -87,20 +84,26 @@ function createIdentityTokenSource(
 		};
 		storage.set(TOKEN_KEY, JSON.stringify(token));
 		schedule();
-		return token;
+		return token.accessToken;
 	};
 
 	// Another tab may have already got a fresh token.
-	const adoptStored = (sub: string): StoredToken | undefined => {
+	const adoptStored = (sub: string): string | undefined => {
 		const stored = readStoredToken(storage);
 		if (!isUsable(stored, sub)) return undefined;
 		if (stored.accessToken === token?.accessToken) return undefined;
 		token = stored;
 		schedule();
-		return stored;
+		return stored.accessToken;
 	};
 
-	const obtain = async (): Promise<StoredToken> => {
+	// Runs under the tab lock. A login holds it too, from the link of the guest
+	// until the customer's token is saved, so a tab whose guest is gone gets here
+	// once that token is there.
+	const obtain = async (): Promise<string> => {
+		const customer = readCustomerToken(storage);
+		if (customer) return customer;
+
 		const identity = claims();
 		const adopted = adoptStored(identity.sub);
 		if (adopted) return adopted;
@@ -132,9 +135,9 @@ function createIdentityTokenSource(
 		if (token?.expiresAt === undefined) return;
 		timer = setTimeout(
 			() => {
-				// another tab logged in: the guest is gone
-				if (readCustomerToken(storage)) forgetGuest();
-				else refresh().then(onRefresh, () => {});
+				// another tab logged in: there is no guest to refresh
+				if (readCustomerToken(storage)) return;
+				refresh().then(onRefresh, () => {});
 			},
 			Math.max(0, token.expiresAt - REFRESH_MARGIN - Date.now()),
 		);
@@ -154,45 +157,33 @@ function createIdentityTokenSource(
 		storage.remove(GUEST_KEY);
 	};
 
-	const guestToken = async () => {
+	const getToken = async (): Promise<string> => {
+		const customer = readCustomerToken(storage);
+		if (customer) return customer;
 		if (isUsable(token, knownSub())) {
 			if (timer === undefined) schedule();
 			return token.accessToken;
 		}
-		return (await refresh()).accessToken;
+		return refresh();
 	};
 
-	// The customer's token once one logged in; until then the guest's.
-	const getToken = async () => {
-		const customer = readCustomerToken(storage);
-		if (customer) return customer;
-		if (customerWait.isWaiting()) return customerWait.token();
-		return guestToken();
-	};
+	const hasGuest = () =>
+		token !== undefined || readStoredToken(storage) !== undefined;
 
-	// The guest's token to link to the customer: none when there is no guest,
-	// or when a customer has logged in already.
-	const guestToLink = async () => {
-		if (readCustomerToken(storage)) return undefined;
-		const hasGuest =
-			token !== undefined || readStoredToken(storage) !== undefined;
-		if (!hasGuest) return undefined;
-		return guestToken();
-	};
-
-	const login = async (
-		customer: string,
-		link: LinkGuest,
-	): Promise<LoginResult> => {
+	const login = async (customer: string, link: LinkGuest): Promise<boolean> => {
 		// taken before the lock: getting a fresh guest token may need the lock itself
-		const guest = await guestToLink();
+		const guest = hasGuest() ? await getToken() : undefined;
+
 		return lock(async () => {
 			const previous = readCustomerToken(storage);
-			// another tab may have linked this guest while this one waited for the lock
-			if (!previous && guest) await link(guest);
+			if (previous) {
+				saveCustomerToken(storage, customer);
+				return !isSameCustomer(previous, customer);
+			}
+			if (guest) await link(guest);
 			forgetGuest();
 			saveCustomerToken(storage, customer);
-			return toLoginResult(previous, customer);
+			return true;
 		});
 	};
 
@@ -204,17 +195,10 @@ function createIdentityTokenSource(
 		stop() {
 			clearTimeout(timer);
 			timer = undefined;
-			customerWait.stop();
 		},
-		reset() {
-			stopGuest();
-			customerWait.stop();
-		},
+		reset: stopGuest,
 		login,
-		guestLinked() {
-			forgetGuest();
-			customerWait.start();
-		},
+		guestLinked: forgetGuest,
 	};
 }
 
