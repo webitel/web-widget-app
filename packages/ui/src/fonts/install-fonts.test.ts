@@ -47,7 +47,7 @@ describe('installFonts', () => {
 		installFonts(BASE_URL);
 
 		const styles = document.head.querySelectorAll(
-			'style[data-webitel-widget-fonts]',
+			'style[data-webitel-web-widget-fonts]',
 		);
 		expect(styles).toHaveLength(1);
 		expect(styles[0]?.textContent).toContain(MONTSERRAT_FAMILY);
@@ -57,7 +57,7 @@ describe('installFonts', () => {
 		installFonts(null);
 
 		expect(
-			document.head.querySelector('style[data-webitel-widget-fonts]'),
+			document.head.querySelector('style[data-webitel-web-widget-fonts]'),
 		).toBeNull();
 	});
 });

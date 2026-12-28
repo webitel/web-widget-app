@@ -37,7 +37,7 @@ export const widgetFonts = ({
 }: {
 	target: keyof typeof FONTS_DIR;
 }): Plugin => ({
-	name: 'webitel-widget:fonts',
+	name: 'webitel-web-widget:fonts',
 	configureServer(server) {
 		server.middlewares.use(FONTS_DEV_PATH, (request, response, next) => {
 			const face = FONT_FACES.find(({ file }) => request.url === `/${file}`);

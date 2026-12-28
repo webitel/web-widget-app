@@ -31,7 +31,7 @@ const EMPTY_CHAT: ChatState = {
 };
 
 const WIDGET_CLIENT_KEY: InjectionKey<WidgetClientState> = Symbol(
-	'webitel-widget-client',
+	'webitel-web-widget-client',
 );
 
 // [Claude] Follows the client the site sets on the element, also when it swaps it for another one or clears it. Subscriptions end with the calling scope, i.e. when the element leaves the page.

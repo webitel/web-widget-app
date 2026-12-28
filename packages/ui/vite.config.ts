@@ -5,7 +5,7 @@ import { shadowAliases } from './build/shadow-aliases.ts';
 import { stripUiSdkFonts } from './build/vite-plugins/strip-ui-sdk-fonts.ts';
 import { widgetFonts } from './build/vite-plugins/widget-fonts.ts';
 
-// [Claude] Two builds of the same sources. The default one is the npm package: core stays external, the site's bundler resolves it. `--mode script` is the single file for sites (dist/script/webitel-widget.js): core included, loaded with one <script type="module"> tag. It stays an ES module, not IIFE, so the chat window can still be split into a chunk that loads on first open.
+// [Claude] Two builds of the same sources. The default one is the npm package: core stays external, the site's bundler resolves it. `--mode script` is the single file for sites (dist/script/webitel-web-widget.js): core included, loaded with one <script type="module"> tag. It stays an ES module, not IIFE, so the chat window can still be split into a chunk that loads on first open.
 export default defineConfig(({ mode }) => {
 	const isScript = mode === 'script';
 
@@ -46,7 +46,7 @@ export default defineConfig(({ mode }) => {
 				formats: [
 					'es',
 				],
-				fileName: isScript ? 'webitel-widget' : 'index',
+				fileName: isScript ? 'webitel-web-widget' : 'index',
 			},
 			outDir: isScript ? 'dist/script' : 'dist',
 			sourcemap: true,
