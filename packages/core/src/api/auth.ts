@@ -2,6 +2,7 @@ import type { AccountTokenParams } from '@webitel/chat-web-sdk';
 import { WidgetError } from '../shared/errors';
 import { readNumber } from '../shared/read';
 import { WidgetErrorCode } from '../shared/types';
+import { widgetHeaders } from '../shared/widget-headers';
 import { toRequestError } from '../transport/sdk';
 import type { CaptchaOptions } from '../types/auth';
 import type { AuthApiOptions, AuthEndpoints, TokenGrant } from './types';
@@ -16,10 +17,7 @@ export function createAuthApi({
 }: AuthApiOptions): AuthEndpoints {
 	return {
 		async token(grant) {
-			const headers: Record<string, string> = {
-				'X-Webitel-Client': clientId,
-				'X-Webitel-Device': deviceId(),
-			};
+			const headers = widgetHeaders(clientId, deviceId());
 			if (captcha) {
 				const header = captcha.header ?? 'X-Webitel-Captcha';
 				headers[header] = await captchaToken(captcha);

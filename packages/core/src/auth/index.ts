@@ -4,6 +4,12 @@ import { readNumber, readString } from '../shared/read';
 import { WidgetErrorCode } from '../shared/types';
 import type { IdentityAuth, WidgetUser } from '../types/auth';
 import type { KeyValueStorage } from '../types/storage';
+import {
+	createCustomerWait,
+	readCustomerToken,
+	saveCustomerToken,
+	toLoginResult,
+} from './customer';
 import type {
 	LinkGuest,
 	LoginResult,
@@ -14,11 +20,8 @@ import type {
 
 const TOKEN_KEY = 'token';
 const GUEST_KEY = 'guest';
-const CUSTOMER_KEY = 'customer';
 const GUEST_NAME = 'Guest';
 const REFRESH_MARGIN = 60_000;
-const CUSTOMER_WAIT = 10_000;
-const CUSTOMER_POLL = 100;
 
 export function createTokenSource(options: TokenSourceOptions): TokenSource {
 	const { auth } = options;
@@ -47,10 +50,7 @@ function createIdentityTokenSource(
 	let token = readStoredToken(storage);
 	let pending: Promise<StoredToken> | undefined;
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	// after the server linked the guest, until when the customer's token is awaited
-	let customerDue: number | undefined;
-
-	const customerToken = () => storage.get(CUSTOMER_KEY);
+	const customerWait = createCustomerWait(storage);
 
 	const claims = (): IdentityClaims => {
 		const user: WidgetUser = auth.user ?? {
@@ -133,7 +133,7 @@ function createIdentityTokenSource(
 		timer = setTimeout(
 			() => {
 				// another tab logged in: the guest is gone
-				if (customerToken()) forgetGuest();
+				if (readCustomerToken(storage)) forgetGuest();
 				else refresh().then(onRefresh, () => {});
 			},
 			Math.max(0, token.expiresAt - REFRESH_MARGIN - Date.now()),
@@ -162,38 +162,37 @@ function createIdentityTokenSource(
 		return (await refresh()).accessToken;
 	};
 
-	const awaitCustomer = async () => {
-		while (customerDue !== undefined && Date.now() < customerDue) {
-			const linked = customerToken();
-			if (linked) return linked;
-			await new Promise((resolve) => setTimeout(resolve, CUSTOMER_POLL));
-		}
-		customerDue = undefined;
-		throw new WidgetError(
-			WidgetErrorCode.Auth,
-			'The guest was linked, but no customer token came',
-		);
-	};
-
+	// The customer's token once one logged in; until then the guest's.
 	const getToken = async () => {
-		const customer = customerToken();
+		const customer = readCustomerToken(storage);
 		if (customer) return customer;
-		if (customerDue !== undefined) return awaitCustomer();
+		if (customerWait.isWaiting()) return customerWait.token();
 		return guestToken();
 	};
 
-	const login = async (next: string, link: LinkGuest): Promise<LoginResult> => {
-		// Taken before the lock: a fresh guest token may need the lock itself.
-		const hasGuest = !customerToken() && (token ?? readStoredToken(storage));
-		const guest = hasGuest ? await guestToken() : undefined;
+	// The guest's token to link to the customer: none when there is no guest,
+	// or when a customer has logged in already.
+	const guestToLink = async () => {
+		if (readCustomerToken(storage)) return undefined;
+		const hasGuest =
+			token !== undefined || readStoredToken(storage) !== undefined;
+		if (!hasGuest) return undefined;
+		return guestToken();
+	};
+
+	const login = async (
+		customer: string,
+		link: LinkGuest,
+	): Promise<LoginResult> => {
+		// taken before the lock: getting a fresh guest token may need the lock itself
+		const guest = await guestToLink();
 		return lock(async () => {
-			const previous = customerToken();
-			// another tab may have linked this guest while we waited for the lock
+			const previous = readCustomerToken(storage);
+			// another tab may have linked this guest while this one waited for the lock
 			if (!previous && guest) await link(guest);
 			forgetGuest();
-			storage.set(CUSTOMER_KEY, next);
-			if (!previous) return 'linked';
-			return sameCustomer(previous, next) ? 'renewed' : 'switched';
+			saveCustomerToken(storage, customer);
+			return toLoginResult(previous, customer);
 		});
 	};
 
@@ -205,38 +204,18 @@ function createIdentityTokenSource(
 		stop() {
 			clearTimeout(timer);
 			timer = undefined;
-			customerDue = undefined;
+			customerWait.stop();
 		},
 		reset() {
 			stopGuest();
-			customerDue = undefined;
+			customerWait.stop();
 		},
 		login,
 		guestLinked() {
 			forgetGuest();
-			if (!customerToken()) customerDue ??= Date.now() + CUSTOMER_WAIT;
+			customerWait.start();
 		},
 	};
-}
-
-// A token that can't be read counts as another customer: their chat is loaded again.
-function sameCustomer(previous: string, next: string): boolean {
-	if (previous === next) return true;
-	const sub = jwtSubject(next);
-	return sub !== undefined && sub === jwtSubject(previous);
-}
-
-function jwtSubject(jwt: string): string | undefined {
-	const payload = jwt.split('.')[1];
-	if (!payload) return undefined;
-	try {
-		return readString(
-			JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))),
-			'sub',
-		);
-	} catch {
-		return undefined;
-	}
 }
 
 function guestSub(storage: KeyValueStorage): string {

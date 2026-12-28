@@ -1,6 +1,7 @@
 import { statusError, WidgetError } from '../shared/errors';
 import { parseBody } from '../shared/parse-body';
 import { WidgetErrorCode } from '../shared/types';
+import { widgetHeaders } from '../shared/widget-headers';
 
 export interface LinkGuestOptions {
 	baseUrl: string;
@@ -23,8 +24,7 @@ export function createLinkGuest({
 			headers: {
 				'Content-Type': 'application/json',
 				'X-Webitel-Access': customerToken,
-				'X-Webitel-Client': clientId,
-				'X-Webitel-Device': deviceId(),
+				...widgetHeaders(clientId, deviceId()),
 			},
 			body: JSON.stringify({
 				guest_access_token: guestToken,
