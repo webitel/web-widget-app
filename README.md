@@ -106,6 +106,8 @@ Both packages share one version. Build order follows `workspaces` in `package.js
 
 `npm run dev:example` opens a test page backed by [MSW](https://mswjs.io) mocks of the IM API and the `/ws/im` socket (`mocks/`). The same handlers work in Node through `msw/node`. From the console, `mockServer.operatorSays('text')` sends an operator message and `mockServer.dropConnection()` drops the socket to check reconnect and catch-up. MSW needs Service Worker support, so open the page in a regular browser.
 
+`npm run dev:example:dist` builds the ui package and opens the same page on the built site script (`packages/ui/dist/script`), the way QA and customers get the widget: use it to check that the build behaves like the sources.
+
 A pre-commit hook (husky + lint-staged) runs `biome check --write` on staged files.
 
 Technical decisions behind the ui package, with their context and alternatives: [`packages/ui/docs/adr`](packages/ui/docs/adr/README.md). What is knowingly not right yet: [`packages/ui/KNOWN_ISSUES.md`](packages/ui/KNOWN_ISSUES.md).
