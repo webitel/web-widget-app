@@ -2,7 +2,6 @@ import { createThreadTyping, type IThreadTyping } from '@webitel/chat-web-sdk';
 import type { TypingApi } from '../../types/client';
 import type { FeatureContext } from '../types';
 
-// Typing of the thread the chat shows: none until the first message starts it.
 export function createTypingFeature(ctx: FeatureContext): TypingApi {
 	const { sdk, store, socket, emitter } = ctx;
 	let threadId: string | undefined;

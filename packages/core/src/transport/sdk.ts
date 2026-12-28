@@ -22,7 +22,6 @@ export interface Sdk {
 	threads: ReturnType<typeof createThreadsService>;
 }
 
-// what the response interceptor reads of a failed request
 interface FailedRequest {
 	config?: {
 		retried?: boolean;
@@ -32,7 +31,6 @@ interface FailedRequest {
 	};
 }
 
-// A 401 for a request not repeated yet: the token expired meanwhile.
 function isFirstUnauthorized({ config, response }: FailedRequest): boolean {
 	return response?.status === 401 && config !== undefined && !config.retried;
 }
@@ -53,11 +51,9 @@ export function createSdk(options: SdkOptions): Sdk {
 
 	axios.interceptors.response.use(undefined, async (error) => {
 		if (!isFirstUnauthorized(error)) {
-			// as it is: the sdk reads the failure of a send from it; the client
-			// turns it into a WidgetError for the app
+			// unchanged: the sdk reads why a send failed from the axios error
 			throw error;
 		}
-		// the same request once more, with a new token
 		options.token.invalidate();
 		error.config.retried = true;
 		return axios(error.config);

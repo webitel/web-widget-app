@@ -6,6 +6,7 @@ import type {
 	MessageUploadOptions,
 } from '@webitel/chat-web-sdk';
 import type { WidgetError } from '../shared/errors';
+import type { ConnectionState } from '../shared/types';
 import type { AuthProvider, CaptchaOptions, IdentityAuth } from './auth';
 import type { ChatState } from './chat';
 import type { WidgetMessage } from './message';
@@ -22,14 +23,6 @@ export interface ClientOptions {
 	captcha?: CaptchaOptions;
 	storage?: KeyValueStorage;
 }
-
-export type ConnectionState =
-	| 'idle'
-	| 'connecting'
-	| 'authenticating'
-	| 'connected'
-	| 'reconnecting'
-	| 'disconnected';
 
 export type Variables = Record<string, string>;
 

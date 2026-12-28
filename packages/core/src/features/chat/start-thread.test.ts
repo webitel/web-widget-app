@@ -51,6 +51,8 @@ function context(
 	};
 }
 
+const { signal } = new AbortController();
+
 describe('startThread', () => {
 	afterEach(() => {
 		vi.useRealTimers();
@@ -60,7 +62,9 @@ describe('startThread', () => {
 		vi.useFakeTimers();
 		const { ctx, listeners } = context(async () => ({}));
 
-		const started = startThread(ctx, message).catch((error: unknown) => error);
+		const started = startThread(ctx, message, signal).catch(
+			(error: unknown) => error,
+		);
 		await vi.advanceTimersByTimeAsync(30_000);
 
 		expect(await started).toMatchObject({
@@ -81,7 +85,7 @@ describe('startThread', () => {
 			],
 		);
 
-		const started = startThread(ctx, message);
+		const started = startThread(ctx, message, signal);
 		await vi.advanceTimersByTimeAsync(30_000);
 
 		expect(await started).toEqual({
@@ -98,7 +102,7 @@ describe('startThread', () => {
 			throw failure;
 		});
 
-		await expect(startThread(ctx, message)).rejects.toBe(failure);
+		await expect(startThread(ctx, message, signal)).rejects.toBe(failure);
 		expect(listeners.size).toBe(0);
 		expect(vi.getTimerCount()).toBe(0);
 	});

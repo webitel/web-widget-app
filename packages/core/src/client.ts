@@ -11,6 +11,7 @@ import { toRequestError, toWidgetError } from './shared/errors';
 import { createStorage } from './shared/storage';
 import { createTabChannel } from './shared/tab-channel';
 import { createTabLock } from './shared/tab-lock';
+import { ConnectionState } from './shared/types';
 import { initialChatState } from './store/chat';
 import { createStore } from './store/create-store';
 import { createSdk } from './transport/sdk';
@@ -18,7 +19,6 @@ import { createSocket } from './transport/socket';
 import type {
 	ClientEvents,
 	ClientOptions,
-	ConnectionState,
 	WebWidgetClient,
 } from './types/client';
 
@@ -32,7 +32,7 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		});
 	const store = createStore(initialChatState);
 	const tabs = createTabChannel(tabScope);
-	let connectionState: ConnectionState = 'idle';
+	let connectionState: ConnectionState = ConnectionState.Idle;
 
 	const setConnectionState = (next: ConnectionState) => {
 		if (next === connectionState) return;
@@ -103,7 +103,7 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		chat.reset();
 		session.reset();
 		store.setState(() => initialChatState);
-		setConnectionState('idle');
+		setConnectionState(ConnectionState.Idle);
 		emitter.emit('reset', undefined);
 	};
 	tabs.onReset(resetLocal);
@@ -154,8 +154,6 @@ const rethrowRequest = (error: unknown): never => {
 };
 
 // The sdk rejects with its own request errors; the app gets WidgetErrors.
-// This is the one place they turn into WidgetErrors for the public API:
-// every method of `api` gets wrapped by `catchRequestErrors`.
 function withWidgetErrors<T extends object>(api: T): T {
 	const wrapped: Record<string, unknown> = {};
 	for (const [name, value] of Object.entries(api)) {
@@ -168,7 +166,6 @@ function withWidgetErrors<T extends object>(api: T): T {
 	return wrapped as T;
 }
 
-// The same method, but a rejection becomes a WidgetError.
 function catchRequestErrors(method: (...args: unknown[]) => unknown) {
 	return (...args: unknown[]) => {
 		const result = method(...args);

@@ -1,5 +1,4 @@
-// Stops waiting for a promise after ms: rejects with the error timedOut makes.
-// The work behind the promise goes on; only the wait ends.
+// Only the wait ends: the work behind the promise goes on.
 export function withTimeout<T>(
 	promise: Promise<T>,
 	ms: number,

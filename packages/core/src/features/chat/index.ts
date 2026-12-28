@@ -35,15 +35,15 @@ export interface ChatFeature {
 }
 
 export function createChatFeature(ctx: FeatureContext): ChatFeature {
-	const { sdk, store, session, socket, emitter } = ctx;
+	const { sdk, store, session, socket, emitter, report } = ctx;
 	let thread: IThread | undefined;
 	let timeline: IThreadTimeline | undefined;
 	let loading: Promise<void> | undefined;
 	// the guest's first message, shown until its thread exists
 	let first: ChatMessage | undefined;
 	let starting: Promise<void> | undefined;
-	// work started before a reset is dropped
-	let resets = 0;
+	// aborted by a reset, so work started before it is dropped
+	let lifetime = new AbortController();
 
 	const view = (): MessageView => ({
 		readStates: {},
@@ -80,31 +80,38 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 	const members = createMembers(ctx, () => publish());
 
 	const attach = async (next: IThread) => {
+		timeline?.dispose();
 		thread = next;
-		timeline = createThreadTimeline({
+		const current = createThreadTimeline({
 			thread: next,
 			socket: socket.client,
 			...(session.self && {
 				self: session.self,
 			}),
 		});
-		timeline.subscribe(publish);
+		timeline = current;
+		let lastError: string | undefined;
+		current.subscribe(() => {
+			// the timeline does not reject when history fails, it only keeps the error
+			const { error } = current.getSnapshot();
+			if (error && error !== lastError) report(new Error(error));
+			lastError = error;
+			publish();
+		});
 		first = undefined;
 		members.remember(next.members);
-		await timeline.load();
+		await current.load();
 	};
 
 	const sendFirst = async (message: ChatMessage) => {
-		const resetsBefore = resets;
-		// the chat was reset meanwhile: this message is not shown any more
-		const wasReset = () => resets !== resetsBefore;
+		const { signal } = lifetime;
 		first = message;
 		publish();
 		try {
-			const started = await startThread(ctx, message);
-			if (!wasReset()) await attach(started);
+			const started = await startThread(ctx, message, signal);
+			if (!signal.aborted) await attach(started);
 		} catch (error) {
-			if (wasReset()) return;
+			if (signal.aborted) return;
 			first = {
 				...message,
 				status: 'failed',
@@ -114,7 +121,6 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 		}
 	};
 
-	// later messages wait for the thread the first one starts
 	const start = (message: ChatMessage) => {
 		const started = sendFirst(message).finally(() => {
 			// a reset may have dropped it, and a newer start taken its place
@@ -140,7 +146,6 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 		throw noThread();
 	};
 
-	// A send to the thread there is. One with files fails with an upload code.
 	const sendToThread = (
 		current: IThreadTimeline,
 		params: SendParams,
@@ -151,7 +156,6 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 		return sending.catch(rethrowUpload);
 	};
 
-	// The guest's first message starts the thread: text only, one at a time.
 	const sendFirstMessage = (body: string | undefined, params: SendParams) => {
 		// files need a thread already
 		if (!body || params.attachments) throw noThread();
@@ -166,7 +170,6 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 	};
 
 	const retryFirstMessage = (message: ChatMessage) => {
-		// a retry already on its way is not sent twice
 		if (starting) return starting;
 		// the same sendId: the server keeps one copy if the first try got there
 		return start({
@@ -175,7 +178,6 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 		});
 	};
 
-	// A retry in the thread. One with files fails with an upload code.
 	const retryInThread = (id: string, upload: UploadOptions) => {
 		const current = requireTimeline();
 		const message = findMessage(current, id);
@@ -195,7 +197,7 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 	socket.client.onMessage(ChatsSocketMessage.MemberAdded, (payload) => {
 		const { threadId, metadata } = payload as SocketMemberAddedEventPayload;
 		if (thread && threadId === thread.id) {
-			members.joined(thread, metadata?.newMemberId);
+			void members.joined(thread, metadata?.newMemberId, lifetime.signal);
 		}
 	});
 
@@ -204,8 +206,10 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 			async send(params, upload) {
 				const body = params.body?.trim();
 				if (!body && !params.attachments) return;
-				// it may be waiting for the thread the first message starts
+				const { signal } = lifetime;
+				// later messages wait for the thread the first one starts
 				if (starting) await starting.catch(() => {});
+				if (signal.aborted) return;
 				if (timeline) return sendToThread(timeline, params, upload);
 				return sendFirstMessage(body, params);
 			},
@@ -265,21 +269,26 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 			});
 		},
 		load() {
-			loading ??= (async () => {
+			if (loading) return loading;
+			const { signal } = lifetime;
+			loading = (async () => {
 				await session.identify();
 				const { items } = await sdk.threads.fetchThreads({
 					size: 1,
 				});
+				// a first message may have started the thread meanwhile
+				if (signal.aborted || timeline) return;
 				if (items[0]) await attach(items[0]);
 				else publish();
 			})().catch((error: unknown) => {
-				loading = undefined;
+				if (!signal.aborted) loading = undefined;
 				throw error;
 			});
 			return loading;
 		},
 		reset() {
-			resets += 1;
+			lifetime.abort();
+			lifetime = new AbortController();
 			timeline?.dispose();
 			timeline = undefined;
 			thread = undefined;

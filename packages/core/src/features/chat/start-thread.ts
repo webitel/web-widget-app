@@ -9,7 +9,6 @@ import { WidgetError } from '../../shared/errors';
 import { WidgetErrorCode } from '../../shared/types';
 import type { FeatureContext } from '../types';
 
-// how long the first message waits for its thread to show up on the socket
 const THREAD_WAIT = 30_000;
 
 // The guest's first message starts the thread. The send does not return it:
@@ -17,8 +16,9 @@ const THREAD_WAIT = 30_000;
 export async function startThread(
 	{ sdk, session, socket }: FeatureContext,
 	message: ChatMessage,
+	signal: AbortSignal,
 ): Promise<IThread> {
-	const next = nextThreadId(socket.client);
+	const next = nextThreadId(socket.client, signal);
 	try {
 		await sdk.messages.sendTextMessage({
 			body: message.body,
@@ -29,6 +29,7 @@ export async function startThread(
 		});
 
 		const threadId = await next.threadId;
+		signal.throwIfAborted();
 		if (threadId) return await sdk.threads.fetchThread(threadId);
 
 		// the send went through, so the thread is there even when the socket
@@ -48,14 +49,20 @@ export async function startThread(
 }
 
 // The id of the next thread the socket shows: its creation or its first
-// message. Undefined when none shows up in THREAD_WAIT.
-function nextThreadId(client: FeatureContext['socket']['client']) {
+// message. Undefined when none shows up in THREAD_WAIT or the signal aborts.
+function nextThreadId(
+	client: FeatureContext['socket']['client'],
+	signal: AbortSignal,
+) {
 	const offs: Array<() => void> = [];
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
 	const threadId = new Promise<string | undefined>((resolve) => {
-		timer = setTimeout(() => resolve(undefined), THREAD_WAIT);
+		const giveUp = () => resolve(undefined);
+		timer = setTimeout(giveUp, THREAD_WAIT);
+		signal.addEventListener('abort', giveUp);
 		offs.push(
+			() => signal.removeEventListener('abort', giveUp),
 			client.onMessage(ChatsSocketMessage.ThreadCreated, (payload) =>
 				resolve((payload as ISocketThread).id),
 			),

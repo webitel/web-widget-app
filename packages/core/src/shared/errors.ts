@@ -88,7 +88,6 @@ function readReason(details: unknown): string | undefined {
 	return undefined;
 }
 
-// what the widget reads of a failed sdk (axios) request
 interface RequestError {
 	isAxiosError: true;
 	code?: string;
@@ -110,9 +109,8 @@ function isRequestError(error: unknown): error is RequestError {
 	);
 }
 
-// A failed sdk request as a WidgetError by its status. A canceled one becomes
-// the reason of the caller's signal, an AbortError like a canceled fetch.
-// Anything else is passed on as it is.
+// A canceled request becomes the reason of the caller's signal, an AbortError
+// like a canceled fetch. An error of anything but a request is left as it is.
 export function toRequestError(error: unknown): unknown {
 	if (!isRequestError(error)) return error;
 	if (error.code === 'ERR_CANCELED') {

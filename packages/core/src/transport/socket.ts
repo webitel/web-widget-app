@@ -6,8 +6,7 @@ import {
 	createSocketConfig,
 } from '@webitel/chat-web-sdk';
 import { WidgetError } from '../shared/errors';
-import { WidgetErrorCode } from '../shared/types';
-import type { ConnectionState } from '../types/client';
+import { ConnectionState, WidgetErrorCode } from '../shared/types';
 import type { Socket, SocketOptions } from './types';
 
 const DisconnectStatus = {
@@ -50,7 +49,7 @@ export function createSocket(options: SocketOptions): Socket {
 		followBrowserNetwork: true,
 	});
 
-	let state: ConnectionState = 'idle';
+	let state: ConnectionState = ConnectionState.Idle;
 	let active = false;
 	// the server accepted this socket once: a drop after it is a reconnect
 	let hasConnected = false;
@@ -64,7 +63,6 @@ export function createSocket(options: SocketOptions): Socket {
 		options.onStateChange(next);
 	};
 
-	// ends the wait of connect(), when there is one
 	const settle = (error?: WidgetError) => {
 		settleWaiting?.(error);
 	};
@@ -74,7 +72,7 @@ export function createSocket(options: SocketOptions): Socket {
 		hasConnected = false;
 		authFailures = 0;
 		void client.disconnect();
-		setState('disconnected');
+		setState(ConnectionState.Disconnected);
 		settle(error);
 	};
 
@@ -85,7 +83,7 @@ export function createSocket(options: SocketOptions): Socket {
 	client.onMessage(ChatsSocketMessage.Connected, () => {
 		hasConnected = true;
 		authFailures = 0;
-		setState('connected');
+		setState(ConnectionState.Connected);
 		settle();
 	});
 
@@ -117,7 +115,7 @@ export function createSocket(options: SocketOptions): Socket {
 	return {
 		client,
 		connect() {
-			if (state === 'connected') return Promise.resolve();
+			if (state === ConnectionState.Connected) return Promise.resolve();
 
 			waiting ??= new Promise<void>((resolve, reject) => {
 				settleWaiting = (error) => {
@@ -140,16 +138,19 @@ export function createSocket(options: SocketOptions): Socket {
 	};
 }
 
-// The sdk's connection as the widget's state. The socket is "connected" in the
-// sdk once it opens; the widget waits for the server to accept the token. The
-// sdk calls retries of a first connect reconnecting too; the widget does not.
+// The sdk is "connected" once the socket opens, before the server accepts the
+// token, and calls retries of a first connect "reconnecting" too.
 function toConnectionState(
 	{ status, authenticated }: ChatsSocketConnection,
 	hasConnected: boolean,
 ): ConnectionState {
-	if (authenticated) return 'connected';
-	if (status === ChatsSocketConnectionStatus.Connected) return 'authenticating';
-	return hasConnected ? 'reconnecting' : 'connecting';
+	if (authenticated) return ConnectionState.Connected;
+	if (status === ChatsSocketConnectionStatus.Connected) {
+		return ConnectionState.Authenticating;
+	}
+	return hasConnected
+		? ConnectionState.Reconnecting
+		: ConnectionState.Connecting;
 }
 
 // the IM socket is served at the host root, not under the REST path

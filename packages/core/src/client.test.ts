@@ -774,4 +774,88 @@ describe('client on the mocks', () => {
 
 		expect(() => client.reset()).not.toThrow();
 	});
+
+	it('drops the chat it was loading on a reset', async () => {
+		await startChat();
+		const client = openClient();
+		let answer = () => {};
+		const held = new Promise<void>((resolve) => {
+			answer = resolve;
+		});
+		let asked = false;
+		server.use(
+			http.get(`${MOCK_BASE_URL}/v1/threads`, async () => {
+				asked = true;
+				await held;
+				return undefined;
+			}),
+		);
+
+		const connecting = client.connect();
+		await waitFor(() => asked);
+		client.reset();
+		answer();
+		await connecting;
+
+		expect(client.connectionState).toBe('idle');
+		expect(client.getSnapshot().threadId).toBeUndefined();
+		expect(client.getSnapshot().messages).toEqual([]);
+	});
+
+	it('does not send a waiting message after a reset', async () => {
+		const client = openClient();
+		await client.connect();
+
+		const sends = Promise.all([
+			client.messages.send({
+				body: 'one',
+			}),
+			client.messages.send({
+				body: 'two',
+			}),
+		]);
+		await waitFor(() => requests('POST', '/v1/messages/text').length > 0);
+		client.reset();
+		await sends;
+
+		expect(requests('POST', '/v1/messages/text')).toHaveLength(1);
+		expect(requests('POST', '/v1/auth/token')).toHaveLength(1);
+		expect(client.getSnapshot().threadId).toBeUndefined();
+	});
+
+	it('follows the thread once when a message is sent while the chat loads', async () => {
+		await startChat();
+		const client = openClient();
+		const connecting = client.connect();
+		await client.messages.send({
+			body: 'early',
+		});
+		await connecting;
+		await delay(200);
+
+		let changes = 0;
+		client.subscribe(() => {
+			changes += 1;
+		});
+		operatorAsks();
+		await waitFor(
+			() => client.getSnapshot().messages.at(-1)?.body === 'Was it helpful?',
+		);
+		await delay(50);
+
+		expect(changes).toBe(1);
+	});
+
+	it('reports history that failed to load', async () => {
+		await startChat();
+		const client = openClient();
+		const errors: WidgetError[] = [];
+		client.on('error', (error) => errors.push(error));
+		answerWith('get', '/v1/:threadId/messages', 500);
+
+		await client.connect();
+
+		expect(errors).toHaveLength(1);
+		expect(errors[0]).toBeInstanceOf(WidgetError);
+	});
 });
