@@ -1,59 +1,55 @@
-# 11. Only the widget's icons are bundled: ui-sdk's icon list is swapped at build time
+# 11. Only the widget's icons are bundled: the lean install registers them
 
-Date: 2026-12-02
+Date: 2026-12-02 (revised 2026-12-23)
 
 ## Status
 
-Accepted.
+Accepted. Revised after review: the first version swapped ui-sdk's icon list
+at build time with a Vite plugin in the widget.
 
 ## Context
 
 - `wt-icon` reads SVGs from ui-sdk's icon repository
-  (`src/assets/icons/iconsRepository.ts`). The repository fills itself with
-  all 266 icons from its `./sprite` list as soon as it is imported, so any
-  bundle that renders `wt-icon` carries every icon.
+  (`src/assets/icons/iconsRepository.ts`). Until ui-sdk changed it, the
+  repository filled itself with all 266 icons from its `./sprite` list as soon
+  as it was imported, so any bundle that rendered `wt-icon` carried every icon.
 - The widget renders two icons, `chat--filled` and `close`. The other 264 cost
   ~114 KB gzip on page load: 275 KB of the 350 KB budget
   ([0006](0006-bundle-size-budgets.md)).
 - Most Webitel apps load ui-sdk twice: the plugin from the built `dist`, and
-  many components from source (`@webitel/ui-sdk/components/...`; e.g. 90 such
-  imports in agent-workspace-app, 43 in crm). Each copy has its own icon
-  repository, and the source copy relies on filling itself on import.
-  cc-history reads icons from it through `@webitel/ui-sdk/icons`.
+  many components from source (`@webitel/ui-sdk/components/...`). Each copy
+  had its own repository, and the source copy relied on filling itself.
 
 ## Decision
 
-- `build/vite-plugins/widget-icons.ts`, a Vite plugin in the widget's build, resolves the
-  repository's `./sprite` import to the widget's own list,
-  `src/app/icons.ts`, instead of ui-sdk's.
-- `src/app/icons.ts` imports each SVG from ui-sdk's sprite folder
-  (`ui-sdk-icons/<name>.svg?raw`; the plugin maps the prefix to that folder) and
-  exports them under the names `wt-icon` is given.
-- The plugin fails the build if it never sees the repository's import, so a
-  move or rename in ui-sdk can't quietly bring all 266 icons back.
+- ui-sdk's repository no longer fills itself. The default install registers
+  every icon; the lean install (`@webitel/ui-sdk/lean`,
+  [0004](0004-lean-ui-sdk-install.md)) only the ones passed in its `icons`
+  option. Both copies of the repository share one store on `globalThis`, so
+  apps that render `wt-icon` from source keep getting every icon from the
+  default install. ui-sdk sanitizes an icon when `wt-icon` reads it, since the
+  shared store is reachable from the page.
+- `src/app/icons.ts` imports each SVG the widget renders
+  from ui-sdk (`@webitel/ui-sdk/icons/sprite/<name>.svg?raw`) under the name
+  `wt-icon` is given, and `src/app/install-ui.ts` passes the list as `icons`.
 
 ## Alternatives
 
-- **Stop the repository filling itself in ui-sdk**, filling it only from the
-  full install, and let the lean install register its own icons: the clean fix,
-  but components imported from source would lose their icons in every app that
-  also uses the built plugin, including `WtButton`, which imports `WtIcon`
-  from source. Safe only after every app is checked and adjusted.
-- **Register the widget's icons from a vendored copy of the SVGs**: still
-  bundles ui-sdk's full list, since `wt-icon` imports the repository anyway.
-- **Keep all icons**: within budget today, but a third of it for icons that
-  are never shown.
+- **A Vite plugin in the widget that swaps the repository's `./sprite` import
+  for the widget's list** (this ADR's first version): worked, but depended on
+  ui-sdk's internal file layout and fixed a ui-sdk problem from outside.
+- **A build flag in ui-sdk** (`define` plus a pure annotation on the sprite)
+  that drops the full list: no runtime change for other apps, but still a
+  build-time switch every lean app has to know about.
+- **Keep all icons**: within budget, but a third of it for icons that are never
+  shown.
 
 ## Consequences
 
-- Page load went from 275 KB to 160.7 KB gzip; both builds contain only the
+- Page load went from 275 KB to ~162 KB gzip; both builds contain only the
   widget's icons.
-- An icon the widget starts using must be added to `src/app/icons.ts`. A
-  missing one renders as its name in plain text; nothing catches it
-  automatically.
-- The plugin depends on ui-sdk's internal file layout
-  (`ui-sdk/src/assets/icons/iconsRepository.ts` importing `./sprite`). When
-  ui-sdk changes it, the build fails and `ICONS_REPOSITORY_PATTERN` needs
-  updating.
-- The swap applies wherever the widget's Vite config runs: both builds, the
-  dev server and tests.
+- An icon the widget starts using must be added to
+  `src/app/icons.ts`. A missing one renders as its name in
+  plain text; nothing catches it automatically.
+- Needs a ui-sdk release with the shared repository and the lean `icons`
+  option.
