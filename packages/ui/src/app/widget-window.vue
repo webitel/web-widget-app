@@ -40,7 +40,7 @@ const emit = defineEmits<{
 }>();
 </script>
 
-<style>
+<style scoped>
 .widget-window {
   display: flex;
   flex-direction: column;
