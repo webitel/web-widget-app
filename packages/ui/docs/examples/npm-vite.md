@@ -13,10 +13,14 @@ import { init, WebitelWebWidgetEvent } from '@webitel/web-widget-ui';
 import '@webitel/web-widget-ui/fonts.css'; // optional, see below
 
 const widget = init({
-	baseUrl: 'https://example.webitel.com',
-	channelId: 'your-widget-channel',
-	issuer: 'https://example.com',
-	language: 'uk', // optional
+	client: {
+		baseUrl: 'https://example.webitel.com',
+		channelId: 'your-widget-channel',
+		issuer: 'https://example.com',
+	},
+	ui: {
+		language: 'uk', // optional
+	},
 });
 
 widget.ready.catch((error) => console.error('Chat is unavailable:', error.code));
@@ -38,6 +42,8 @@ it.
 
 Without this import the widget uses the browser's default sans-serif font
 (Arial, Helvetica or Roboto, depending on the system). Nothing else changes.
+With the npm package this import is the only switch: `loadWebitelFonts` is for
+the site script, which has no bundler to copy the files.
 
 ## In a Vue app
 

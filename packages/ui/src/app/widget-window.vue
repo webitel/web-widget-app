@@ -33,11 +33,16 @@
 <script setup lang="ts">
 import WtButton from '@webitel/ui-sdk/components/wt-button/wt-button.vue';
 import { ButtonColor, ButtonVariant } from '@webitel/ui-sdk/enums';
+import { onMounted } from 'vue';
 
 // [Claude] The frame every widget screen shares (Figma "39. Оператор / Чат", "4. Головна / Базова"): header with the screen's own content on the left and the close button on the right, the screen in the body, the "Powered by" footer. Loaded only on the first open, see the-app.vue.
 const emit = defineEmits<{
 	close: [];
+	/** The window is in the DOM: the first time, once its chunk has loaded. */
+	ready: [];
 }>();
+
+onMounted(() => emit('ready'));
 </script>
 
 <style scoped>

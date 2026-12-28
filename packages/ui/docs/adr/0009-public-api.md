@@ -27,13 +27,13 @@ The widget sits on `@webitel/web-widget-core`, whose real API differs:
 
 ## Decision
 
-- **`init(options)`** (exported by both builds) covers only this version's
-  scope, where visitors are guests: `baseUrl`, `channelId`, `issuer` and an
-  optional `recaptchaSiteKey`, plus `loadFonts`, which it passes on to the
-  element.
-  It creates the core client with
-  `auth: { issuer }` (core makes and keeps a guest ID and gets its token with
-  that issuer) and, given a site key, core's reCAPTCHA provider; adds
+- **`init({ client, ui })`** (exported by both builds) covers only this
+  version's scope, where visitors are guests. The options come in two groups, so
+  it is clear what goes where and each can grow on its own: `client` for core
+  (`baseUrl`, `channelId`, `issuer` and an optional `recaptchaSiteKey`) and the
+  optional `ui` for the element (`loadWebitelFonts`). It creates the core client
+  with `auth: { issuer }` (core makes and keeps a guest ID and gets its token
+  with that issuer) and, given a site key, core's reCAPTCHA provider; adds
   `<webitel-web-widget>` to `document.body` and connects. It returns
   `{ client, element, ready, open, close, toggle, destroy }`; `ready` rejects
   with core's error if connecting fails.
@@ -41,13 +41,16 @@ The widget sits on `@webitel/web-widget-core`, whose real API differs:
   `variables`, custom `storage` and placement. Sites that need them create the
   client with `createClient` and set it on the element; `init` gains options
   when the scope does.
-- **`<webitel-web-widget>`** takes `client` and `loadFonts` (default `true`; `false`
+- **`<webitel-web-widget>`** takes `client` and `loadWebitelFonts` (default `true`; `false`
   turns the site script's fonts off, see
   [0007](0007-fonts-as-separate-files-next-to-the-script.md)) as properties,
-  `loadFonts` also as the attribute `load-fonts="false"` (an attribute arrives
+  `loadWebitelFonts` also as the attribute `load-webitel-fonts="false"` (an attribute arrives
   as text, so the string `"false"` is read as off). It
   exposes `open()` / `close()` / `toggle()` (Vue puts the
-  root component's exposed members on the element) and dispatches DOM events
+  root component's exposed members on the element), which return promises:
+  the window's code downloads on the first open and closing ends with an
+  animation, so `open()` resolves once the window has rendered and `close()`
+  once it is hidden. It dispatches DOM events
   with `bubbles` and `composed`, so they reach listeners outside the shadow
   root: `open`, `close`, `unread` (`detail.count`), `message`
   (`detail.message`). Types: `WebitelWebWidgetElement`, `WebitelWebWidgetEventMap`.
@@ -65,8 +68,8 @@ The widget sits on `@webitel/web-widget-core`, whose real API differs:
 
 ## Consequences
 
-- Adding signed-in visitors or flow variables later is a new `init` option
-  mapped onto core; sites using `createClient` directly can do it today.
+- Adding signed-in visitors or flow variables later is a new option in
+  `init`'s `client`, mapped onto core; sites using `createClient` directly can do it today.
 - `language`, `theme` and `closed` are added when their steps land, `auth-error` with signed-in visitors.
 - The element is the event target for both entry points: `widget.element`
   after `init`, or the site's own `<webitel-web-widget>`.

@@ -21,9 +21,11 @@ import { init } from '@webitel/web-widget-ui';
 
 export default defineNuxtPlugin(() => {
 	const widget = init({
-		baseUrl: 'https://example.webitel.com',
-		channelId: 'your-widget-channel',
-		issuer: 'https://example.com',
+		client: {
+			baseUrl: 'https://example.webitel.com',
+			channelId: 'your-widget-channel',
+			issuer: 'https://example.com',
+		},
 	});
 
 	widget.ready.catch((error) => console.error('Chat is unavailable:', error.code));

@@ -9,7 +9,8 @@ import {
 	type WebitelWebWidgetElement,
 } from './element';
 
-export type WebitelWebWidgetOptions = {
+/** What `init()` passes to core's `createClient`. */
+export type WebitelWebWidgetClientOptions = {
 	/** Webitel host, e.g. `https://example.webitel.com`. */
 	baseUrl: string;
 	/** The widget's channel. */
@@ -18,8 +19,18 @@ export type WebitelWebWidgetOptions = {
 	issuer: string;
 	/** reCAPTCHA site key, if the Application requires a captcha before issuing a guest token. */
 	recaptchaSiteKey?: string;
-	/** Load the widget's own fonts (site script). `false`: none is declared or downloaded, and text uses the browser's default sans-serif. Default `true`. */
-	loadFonts?: boolean;
+};
+
+/** What `init()` sets on `<webitel-web-widget>`. */
+export type WebitelWebWidgetUiOptions = {
+	/** Load the widget's own fonts (Webitel's Montserrat and Work Sans) next to the site script. `false`: none is declared or downloaded, and text uses the browser's default sans-serif. Default `true`. The npm package never loads them itself: there the site imports `@webitel/web-widget-ui/fonts.css`, or doesn't. */
+	loadWebitelFonts?: boolean;
+};
+
+// [Claude] Two groups, so it's clear which options go to core and which to the widget; each grows separately (signed-in visitors and variables on the client side, theming on the ui side).
+export type WebitelWebWidgetOptions = {
+	client: WebitelWebWidgetClientOptions;
+	ui?: WebitelWebWidgetUiOptions;
 };
 
 export type WebitelWebWidget = {
@@ -28,20 +39,19 @@ export type WebitelWebWidget = {
 	element: WebitelWebWidgetElement;
 	/** Resolves once connected; rejects with core's error if connecting fails. */
 	ready: Promise<void>;
-	open(): void;
-	close(): void;
-	toggle(): void;
+	/** Same as the element's: resolves once the window has rendered. */
+	open(): Promise<void>;
+	/** Same as the element's: resolves once the window is hidden. */
+	close(): Promise<void>;
+	toggle(): Promise<void>;
 	/** Removes the widget from the page and disconnects. */
 	destroy(): void;
 };
 
 // [Claude] One call for sites without a bundler: creates a guest core client, adds `<webitel-web-widget>` to the page and connects. Only what this version needs: no signed-in visitors, no custom storage or placement. Sites that need more of core create the client themselves and set it on the element. Events come from `widget.element` (see WebitelWebWidgetEventMap).
 export const init = ({
-	baseUrl,
-	channelId,
-	issuer,
-	recaptchaSiteKey,
-	loadFonts = true,
+	client: { baseUrl, channelId, issuer, recaptchaSiteKey },
+	ui: { loadWebitelFonts = true } = {},
 }: WebitelWebWidgetOptions): WebitelWebWidget => {
 	defineWebitelWebWidget();
 	const client = createClient({
@@ -60,7 +70,7 @@ export const init = ({
 		WEBITEL_WEB_WIDGET_TAG,
 	) as WebitelWebWidgetElement;
 	element.client = client;
-	element.loadFonts = loadFonts;
+	element.loadWebitelFonts = loadWebitelFonts;
 	document.body.append(element);
 
 	return {

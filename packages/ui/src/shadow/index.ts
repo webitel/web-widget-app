@@ -19,13 +19,13 @@ const ensureOverlayLayer = (root: ShadowRoot): void => {
 export const setupShadowRoot = (
 	root: ShadowRoot,
 	{
-		loadFonts,
+		loadWebitelFonts,
 	}: {
-		loadFonts: boolean;
+		loadWebitelFonts: boolean;
 	},
 ): void => {
-	// [Claude] `false` (the element's `loadFonts`): nothing is declared or downloaded, and text uses the browser's default sans-serif.
-	if (loadFonts) {
+	// [Claude] `false` (the element's `loadWebitelFonts`): nothing is declared or downloaded, and text uses the browser's default sans-serif.
+	if (loadWebitelFonts) {
 		installFonts();
 	}
 	installUiSdkStyles();

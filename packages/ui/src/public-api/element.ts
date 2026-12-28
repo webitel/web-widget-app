@@ -7,16 +7,17 @@ export const WEBITEL_WEB_WIDGET_TAG = 'webitel-web-widget';
 
 export type WebitelWebWidgetProps = {
 	client: WebWidgetClient | null;
-	/** The widget's own fonts (site script). `false`: none is declared or downloaded, and text uses the browser's default sans-serif. Default `true`. Also settable as the `load-fonts` attribute (`load-fonts="false"`). Read when the element is added to the page. */
-	loadFonts: boolean;
+	/** Webitel's fonts (Montserrat, Work Sans), loaded by the site script only; with the npm package the site imports `@webitel/web-widget-ui/fonts.css`, or doesn't. `false`: none is declared or downloaded, and text uses the browser's default sans-serif. Default `true`. Also settable as the `load-webitel-fonts` attribute (`load-webitel-fonts="false"`). Read when the element is added to the page. */
+	loadWebitelFonts: boolean;
 };
 
 export type WebitelWebWidgetMethods = {
-	/** Shows the chat window. */
-	open(): void;
-	/** Hides the chat window. */
-	close(): void;
-	toggle(): void;
+	/** Shows the chat window. Resolves once it has rendered: the first time, its code downloads first. */
+	open(): Promise<void>;
+	/** Hides the chat window. Resolves once it is hidden, after its closing animation. */
+	close(): Promise<void>;
+	/** `open()` or `close()`, whichever applies. */
+	toggle(): Promise<void>;
 };
 
 // [Claude] Public types stay free of Vue's, because Vue is bundled and sites using the npm package don't have it installed.
