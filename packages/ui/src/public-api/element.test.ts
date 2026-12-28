@@ -120,8 +120,8 @@ describe('<webitel-web-widget>', () => {
 	it('opens and closes the window and tells the page', async () => {
 		const element = await mount();
 		const { events, stop } = listen(
-			WebitelWebWidgetEvent.OPEN,
-			WebitelWebWidgetEvent.CLOSE,
+			WebitelWebWidgetEvent.Open,
+			WebitelWebWidgetEvent.Close,
 		);
 
 		await element.open();
@@ -133,9 +133,9 @@ describe('<webitel-web-widget>', () => {
 		stop();
 
 		expect(events.map((event) => event.type)).toEqual([
-			WebitelWebWidgetEvent.OPEN,
-			WebitelWebWidgetEvent.CLOSE,
-			WebitelWebWidgetEvent.OPEN,
+			WebitelWebWidgetEvent.Open,
+			WebitelWebWidgetEvent.Close,
+			WebitelWebWidgetEvent.Open,
 		]);
 		expect(events.every((event) => event.bubbles && event.composed)).toBe(true);
 	});
@@ -176,7 +176,7 @@ describe('<webitel-web-widget>', () => {
 	it('shows the unread count on the launcher and reports it', async () => {
 		const fake = createFakeClient();
 		const element = await mount(fake.client);
-		const { events, stop } = listen(WebitelWebWidgetEvent.UNREAD);
+		const { events, stop } = listen(WebitelWebWidgetEvent.Unread);
 
 		fake.setChat({
 			...EMPTY_CHAT,
@@ -225,7 +225,7 @@ describe('<webitel-web-widget>', () => {
 		const first = createFakeClient();
 		const second = createFakeClient();
 		const element = await mount(first.client);
-		const { events, stop } = listen(WebitelWebWidgetEvent.MESSAGE);
+		const { events, stop } = listen(WebitelWebWidgetEvent.Message);
 
 		element.client = second.client;
 		await nextTick();
@@ -241,7 +241,7 @@ describe('<webitel-web-widget>', () => {
 	it('passes new messages on as a message event', async () => {
 		const fake = createFakeClient();
 		await mount(fake.client);
-		const { events, stop } = listen(WebitelWebWidgetEvent.MESSAGE);
+		const { events, stop } = listen(WebitelWebWidgetEvent.Message);
 		const message = createMessage(7);
 
 		fake.emit('message', message);
@@ -260,10 +260,10 @@ describe('<webitel-web-widget>', () => {
 			WEBITEL_WEB_WIDGET_TAG,
 		) as WebitelWebWidgetElement;
 
-		element.addEventListener(WebitelWebWidgetEvent.UNREAD, (event) => {
+		element.addEventListener(WebitelWebWidgetEvent.Unread, (event) => {
 			expectTypeOf(event.detail.count).toEqualTypeOf<number>();
 		});
-		element.addEventListener(WebitelWebWidgetEvent.CLOSE, (event) => {
+		element.addEventListener(WebitelWebWidgetEvent.Close, (event) => {
 			expectTypeOf(event.detail).toEqualTypeOf<undefined>();
 		});
 		element.addEventListener('click', (event) => {

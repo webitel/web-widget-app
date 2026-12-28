@@ -5,13 +5,13 @@ import type { WidgetClientState } from '../composables/widget-client';
 /** Names of the DOM events `<webitel-web-widget>` dispatches. */
 export const WebitelWebWidgetEvent = {
 	/** The chat window was shown. */
-	OPEN: 'open',
+	Open: 'open',
 	/** The chat window was hidden. */
-	CLOSE: 'close',
+	Close: 'close',
 	/** The unread count changed, e.g. for a counter on the site's own button. */
-	UNREAD: 'unread',
+	Unread: 'unread',
 	/** A new message arrived or was sent. */
-	MESSAGE: 'message',
+	Message: 'message',
 } as const;
 
 export type WebitelWebWidgetEvent =
@@ -19,12 +19,12 @@ export type WebitelWebWidgetEvent =
 
 /** `detail` of each DOM event `<webitel-web-widget>` dispatches. */
 export type WebitelWebWidgetEventMap = {
-	[WebitelWebWidgetEvent.OPEN]: undefined;
-	[WebitelWebWidgetEvent.CLOSE]: undefined;
-	[WebitelWebWidgetEvent.UNREAD]: {
+	[WebitelWebWidgetEvent.Open]: undefined;
+	[WebitelWebWidgetEvent.Close]: undefined;
+	[WebitelWebWidgetEvent.Unread]: {
 		count: number;
 	};
-	[WebitelWebWidgetEvent.MESSAGE]: {
+	[WebitelWebWidgetEvent.Message]: {
 		message: Message;
 	};
 };
@@ -54,13 +54,13 @@ export const useHostEvents = ({
 
 	watch(isOpen, (open) => {
 		dispatch(
-			open ? WebitelWebWidgetEvent.OPEN : WebitelWebWidgetEvent.CLOSE,
+			open ? WebitelWebWidgetEvent.Open : WebitelWebWidgetEvent.Close,
 			undefined,
 		);
 	});
 
 	watch(clientState.unreadCount, (count) => {
-		dispatch(WebitelWebWidgetEvent.UNREAD, {
+		dispatch(WebitelWebWidgetEvent.Unread, {
 			count,
 		});
 	});
@@ -68,7 +68,7 @@ export const useHostEvents = ({
 	// [Claude] Through the client state, which follows whichever client is set (composables/widget-client.ts), so a swapped client needs nothing here.
 	onScopeDispose(
 		clientState.onMessage((message) => {
-			dispatch(WebitelWebWidgetEvent.MESSAGE, {
+			dispatch(WebitelWebWidgetEvent.Message, {
 				message,
 			});
 		}),
