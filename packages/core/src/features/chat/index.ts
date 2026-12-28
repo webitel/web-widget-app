@@ -5,6 +5,8 @@ import {
 	type ISocketMessage,
 	type IThread,
 	type IThreadTimeline,
+	type MessageSendParams,
+	type MessageUploadOptions,
 	type SocketMemberAddedEventPayload,
 	toChatMessage,
 } from '@webitel/chat-web-sdk';
@@ -22,9 +24,6 @@ import {
 	pendingMessage,
 	toWidgetMessage,
 } from './widget-message';
-
-type SendParams = Parameters<MessagesApi['send']>[0];
-type UploadOptions = Parameters<MessagesApi['send']>[1];
 
 export interface ChatFeature {
 	messages: MessagesApi;
@@ -54,24 +53,28 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 		members: members.known,
 	});
 
+	const currentMessages = (): readonly ChatMessage[] => {
+		if (timeline) return timeline.getSnapshot().messages;
+		if (first) {
+			return [
+				first,
+			];
+		}
+		return [];
+	};
+
 	const publish = () => {
 		const snapshot = timeline?.getSnapshot();
 		const current = view();
-		const messages =
-			snapshot?.messages ??
-			(first
-				? [
-						first,
-					]
-				: []);
-		const selfMember = snapshot?.selfMemberId;
+		const ownReadState = current.selfMemberId
+			? current.readStates[current.selfMemberId]
+			: undefined;
 		store.setState(() => ({
-			messages: messages
+			messages: currentMessages()
 				.map((message) => toWidgetMessage(current, message))
 				.filter((message) => isShown(current, message)),
 			threadId: thread?.id,
-			readUpToSeq:
-				(selfMember && snapshot.readStates[selfMember]?.readUpToSeq) || 0,
+			readUpToSeq: ownReadState?.readUpToSeq ?? 0,
 			hasOlder: snapshot?.hasOlder ?? false,
 			loading: snapshot?.loading ?? false,
 		}));
@@ -103,7 +106,7 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 		await current.load();
 	};
 
-	const sendFirst = async (message: ChatMessage) => {
+	const createThread = async (message: ChatMessage) => {
 		const { signal } = lifetime;
 		first = message;
 		publish();
@@ -121,8 +124,8 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 		}
 	};
 
-	const start = (message: ChatMessage) => {
-		const started = sendFirst(message).finally(() => {
+	const startChat = (message: ChatMessage) => {
+		const started = createThread(message).finally(() => {
 			// a reset may have dropped it, and a newer start taken its place
 			if (starting === started) starting = undefined;
 		});
@@ -131,8 +134,12 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 	};
 
 	// a send with files fails with a code the guest can be told about
-	const rethrowUpload = (error: unknown): never => {
-		throw toUploadError(toRequestError(error));
+	const withUploadErrors = async (sending: Promise<void>) => {
+		try {
+			await sending;
+		} catch (error) {
+			throw toUploadError(toRequestError(error));
+		}
 	};
 
 	const noThread = () =>
@@ -148,15 +155,17 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 
 	const sendToThread = (
 		current: IThreadTimeline,
-		params: SendParams,
-		upload: UploadOptions,
+		params: MessageSendParams,
+		upload?: MessageUploadOptions,
 	) => {
 		const sending = current.send(params, upload);
-		if (!params.attachments) return sending;
-		return sending.catch(rethrowUpload);
+		return params.attachments ? withUploadErrors(sending) : sending;
 	};
 
-	const sendFirstMessage = (body: string | undefined, params: SendParams) => {
+	const sendFirstMessage = (
+		body: string | undefined,
+		params: MessageSendParams,
+	) => {
 		// files need a thread already
 		if (!body || params.attachments) throw noThread();
 		// a new first message would take the failed one's place
@@ -166,38 +175,60 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 				'Retry or delete the first message before sending another',
 			);
 		}
-		return start(pendingMessage(body));
+		return startChat(pendingMessage(body));
 	};
 
 	const retryFirstMessage = (message: ChatMessage) => {
 		if (starting) return starting;
 		// the same sendId: the server keeps one copy if the first try got there
-		return start({
+		return startChat({
 			...message,
 			status: 'sending',
 		});
 	};
 
-	const retryInThread = (id: string, upload: UploadOptions) => {
+	const retryInThread = (id: string, upload?: MessageUploadOptions) => {
 		const current = requireTimeline();
 		const message = findMessage(current, id);
 		const retrying = current.retry(id, upload);
-		if (!hasFiles(message)) return retrying;
-		return retrying.catch(rethrowUpload);
+		return hasFiles(message) ? withUploadErrors(retrying) : retrying;
+	};
+
+	const loadThread = async () => {
+		const { signal } = lifetime;
+		try {
+			await session.identify();
+			const { items } = await sdk.threads.fetchThreads({
+				size: 1,
+			});
+			// a first message may have started the thread meanwhile
+			if (signal.aborted || timeline) return;
+			const [newestThread] = items;
+			if (newestThread) {
+				await attach(newestThread);
+			} else {
+				publish();
+			}
+		} catch (error) {
+			if (!signal.aborted) loading = undefined;
+			throw error;
+		}
 	};
 
 	socket.client.onMessage(ChatsSocketMessage.ThreadMessage, (payload) => {
 		const message = payload as ISocketMessage;
 		// the first message comes before its thread is attached
-		const isFirst = !thread && !!first && first.sendId === message.sendId;
-		if (!isFirst && message.threadId !== thread?.id) return;
-		emitter.emit('message', toWidgetMessage(view(), toChatMessage(message)));
+		const isFirst = first !== undefined && first.sendId === message.sendId;
+		const isFromThread = message.threadId === thread?.id;
+		if (isFirst || isFromThread) {
+			emitter.emit('message', toWidgetMessage(view(), toChatMessage(message)));
+		}
 	});
 
 	socket.client.onMessage(ChatsSocketMessage.MemberAdded, (payload) => {
 		const { threadId, metadata } = payload as SocketMemberAddedEventPayload;
 		if (thread && threadId === thread.id) {
-			void members.joined(thread, metadata?.newMemberId, lifetime.signal);
+			void members.joined(thread, metadata.newMemberId, lifetime.signal);
 		}
 	});
 
@@ -269,21 +300,7 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 			});
 		},
 		load() {
-			if (loading) return loading;
-			const { signal } = lifetime;
-			loading = (async () => {
-				await session.identify();
-				const { items } = await sdk.threads.fetchThreads({
-					size: 1,
-				});
-				// a first message may have started the thread meanwhile
-				if (signal.aborted || timeline) return;
-				if (items[0]) await attach(items[0]);
-				else publish();
-			})().catch((error: unknown) => {
-				if (!signal.aborted) loading = undefined;
-				throw error;
-			});
+			loading ??= loadThread();
 			return loading;
 		},
 		reset() {

@@ -112,20 +112,33 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		get connectionState() {
 			return connectionState;
 		},
-		messages: withWidgetErrors(chat.messages),
-		variables: withWidgetErrors(variables),
-		reactions: withWidgetErrors({
-			set: chat.react,
-			clear: (messageId) => chat.react(messageId, ''),
-		}),
-		typing,
-		interactive: withWidgetErrors({
-			press: chat.press,
-		}),
-		async connect() {
-			await socket.connect();
-			await chat.load().catch(rethrowRequest);
+		messages: {
+			send: withWidgetErrors(chat.messages.send),
+			sendLocation: withWidgetErrors(chat.messages.sendLocation),
+			sendContact: withWidgetErrors(chat.messages.sendContact),
+			retry: withWidgetErrors(chat.messages.retry),
+			edit: withWidgetErrors(chat.messages.edit),
+			delete: withWidgetErrors(chat.messages.delete),
+			revisions: withWidgetErrors(chat.messages.revisions),
+			loadOlder: withWidgetErrors(chat.messages.loadOlder),
+			markRead: chat.messages.markRead,
 		},
+		variables: {
+			set: withWidgetErrors(variables.set),
+			get: variables.get,
+		},
+		reactions: {
+			set: withWidgetErrors(chat.react),
+			clear: withWidgetErrors((messageId) => chat.react(messageId, '')),
+		},
+		typing,
+		interactive: {
+			press: withWidgetErrors(chat.press),
+		},
+		connect: withWidgetErrors(async () => {
+			await socket.connect();
+			await chat.load();
+		}),
 		disconnect() {
 			socket.disconnect();
 			tokens.stop();
@@ -149,29 +162,15 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 	};
 }
 
-const rethrowRequest = (error: unknown): never => {
-	throw toRequestError(error);
-};
-
 // The sdk rejects with its own request errors; the app gets WidgetErrors.
-function withWidgetErrors<T extends object>(api: T): T {
-	const wrapped: Record<string, unknown> = {};
-	for (const [name, value] of Object.entries(api)) {
-		if (typeof value === 'function') {
-			wrapped[name] = catchRequestErrors(value);
-		} else {
-			wrapped[name] = value;
+function withWidgetErrors<Args extends unknown[], Result>(
+	method: (...args: Args) => Promise<Result>,
+) {
+	return async (...args: Args): Promise<Result> => {
+		try {
+			return await method(...args);
+		} catch (error) {
+			throw toRequestError(error);
 		}
-	}
-	return wrapped as T;
-}
-
-function catchRequestErrors(method: (...args: unknown[]) => unknown) {
-	return (...args: unknown[]) => {
-		const result = method(...args);
-		if (result instanceof Promise) {
-			return result.catch(rethrowRequest);
-		}
-		return result;
 	};
 }

@@ -37,12 +37,14 @@ export async function startThread(
 		const { items } = await sdk.threads.fetchThreads({
 			size: 1,
 		});
-		if (items[0]) return items[0];
-
-		throw new WidgetError(
-			WidgetErrorCode.Network,
-			'The thread of the first message did not come',
-		);
+		const [newestThread] = items;
+		if (!newestThread) {
+			throw new WidgetError(
+				WidgetErrorCode.Network,
+				'The thread of the first message did not come',
+			);
+		}
+		return newestThread;
 	} finally {
 		next.stop();
 	}
@@ -54,29 +56,30 @@ function nextThreadId(
 	client: FeatureContext['socket']['client'],
 	signal: AbortSignal,
 ) {
-	const offs: Array<() => void> = [];
-	let timer: ReturnType<typeof setTimeout> | undefined;
-
-	const threadId = new Promise<string | undefined>((resolve) => {
-		const giveUp = () => resolve(undefined);
-		timer = setTimeout(giveUp, THREAD_WAIT);
-		signal.addEventListener('abort', giveUp);
-		offs.push(
-			() => signal.removeEventListener('abort', giveUp),
-			client.onMessage(ChatsSocketMessage.ThreadCreated, (payload) =>
-				resolve((payload as ISocketThread).id),
-			),
-			client.onMessage(ChatsSocketMessage.ThreadMessage, (payload) =>
-				resolve((payload as ISocketMessage).threadId),
-			),
-		);
+	let resolve: (threadId: string | undefined) => void = () => {};
+	const threadId = new Promise<string | undefined>((resolvePromise) => {
+		resolve = resolvePromise;
 	});
+
+	const giveUp = () => resolve(undefined);
+	const timer = setTimeout(giveUp, THREAD_WAIT);
+	signal.addEventListener('abort', giveUp);
+	const offCreated = client.onMessage(
+		ChatsSocketMessage.ThreadCreated,
+		(payload) => resolve((payload as ISocketThread).id),
+	);
+	const offMessage = client.onMessage(
+		ChatsSocketMessage.ThreadMessage,
+		(payload) => resolve((payload as ISocketMessage).threadId),
+	);
 
 	return {
 		threadId,
-		stop: () => {
+		stop() {
 			clearTimeout(timer);
-			for (const off of offs) off();
+			signal.removeEventListener('abort', giveUp);
+			offCreated();
+			offMessage();
 		},
 	};
 }
