@@ -59,6 +59,36 @@ describe('members', () => {
 		expect(members.known.get('ann')).toBe(ann);
 	});
 
+	it('looks up once more for a member who joined while a lookup ran', async () => {
+		const bob = {
+			id: 'bob',
+		} as IThreadMember;
+		let answerFirst: (value: unknown) => void = () => {};
+		const answers = [
+			new Promise((resolve) => {
+				answerFirst = resolve;
+			}),
+			Promise.resolve({
+				members: [
+					ann,
+					bob,
+				],
+			}),
+		];
+		const { members, sdk } = setup(() => answers.shift() as Promise<unknown>);
+
+		members.joined(thread, 'ann');
+		members.joined(thread, 'bob');
+		answerFirst({
+			members: [
+				ann,
+			],
+		});
+		await vi.waitFor(() => expect(members.known.get('bob')).toBe(bob));
+
+		expect(sdk.threads.fetchThread).toHaveBeenCalledTimes(2);
+	});
+
 	it('gives up after a few failed lookups', async () => {
 		vi.useFakeTimers();
 		const { members, sdk, report } = setup(async () => {

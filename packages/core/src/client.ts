@@ -154,22 +154,27 @@ const rethrowRequest = (error: unknown): never => {
 };
 
 // The sdk rejects with its own request errors; the app gets WidgetErrors.
-// This is the one place they turn into WidgetErrors for the public API.
+// This is the one place they turn into WidgetErrors for the public API:
+// every method of `api` gets wrapped by `catchRequestErrors`.
 function withWidgetErrors<T extends object>(api: T): T {
-	const wrapped = {} as T;
-	for (const [name, descriptor] of Object.entries(
-		Object.getOwnPropertyDescriptors(api),
-	)) {
-		const method: unknown = descriptor.value;
-		if (typeof method === 'function') {
-			descriptor.value = (...args: unknown[]) => {
-				const result = method(...args);
-				return result instanceof Promise
-					? result.catch(rethrowRequest)
-					: result;
-			};
+	const wrapped: Record<string, unknown> = {};
+	for (const [name, value] of Object.entries(api)) {
+		if (typeof value === 'function') {
+			wrapped[name] = catchRequestErrors(value);
+		} else {
+			wrapped[name] = value;
 		}
-		Object.defineProperty(wrapped, name, descriptor);
 	}
-	return wrapped;
+	return wrapped as T;
+}
+
+// The same method, but a rejection becomes a WidgetError.
+function catchRequestErrors(method: (...args: unknown[]) => unknown) {
+	return (...args: unknown[]) => {
+		const result = method(...args);
+		if (result instanceof Promise) {
+			return result.catch(rethrowRequest);
+		}
+		return result;
+	};
 }

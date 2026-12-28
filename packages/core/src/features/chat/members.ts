@@ -1,10 +1,11 @@
 import type { IThread, IThreadMember } from '@webitel/chat-web-sdk';
 import type { FeatureContext } from '../types';
 
-// a failed lookup is tried again after this, for the members still waiting
+// how long to wait before asking again after a failed lookup
 const RETRY_DELAY = 10_000;
-// then they stay unnamed: the thread may be closed to the guest
-const ATTEMPTS = 3;
+// after this many failed lookups in a row the members stay unnamed:
+// the thread may be closed to the guest
+const MAX_FAILURES = 3;
 
 export interface Members {
 	// every member seen, so one who left is still named
@@ -15,59 +16,87 @@ export interface Members {
 	clear(): void;
 }
 
-// One lookup runs at a time. Members who join while it runs are looked up
-// once more after it, if its answer missed them. A failed lookup is tried
-// again a little later, a few times, for the members it was for.
+// The thread's members, looked up by fetching the thread.
+// - One lookup runs at a time.
+// - Members who join while it runs are looked up once more after it.
+// - A failed lookup is tried again a little later, a few times.
 export function createMembers(
 	{ sdk, report }: Pick<FeatureContext, 'sdk' | 'report'>,
 	onChange: () => void,
 ): Members {
 	const known = new Map<string, IThreadMember>();
-	// joined, not asked about yet
-	const waiting = new Set<string>();
+	// members who joined and have no name yet
+	const unnamed = new Set<string>();
+	// the thread of the lookup running now
 	let lookingUp: IThread | undefined;
-	let retry: ReturnType<typeof setTimeout> | undefined;
+	let retryTimer: ReturnType<typeof setTimeout> | undefined;
+	let failures = 0;
 
 	const remember = (members: readonly IThreadMember[]) => {
-		for (const member of members) known.set(member.id, member);
+		for (const member of members) {
+			known.set(member.id, member);
+		}
 		onChange();
 	};
 
-	const lookUp = async (thread: IThread, attempt = 1) => {
+	const isBusy = () => lookingUp !== undefined || retryTimer !== undefined;
+
+	const lookUp = async (thread: IThread) => {
 		lookingUp = thread;
-		const asked = [
-			...waiting,
-		];
-		waiting.clear();
+		const asked = new Set(unnamed);
+
+		let fetched: IThread | undefined;
 		let failure: unknown;
-		let failed = false;
 		try {
-			const fetched = await sdk.threads.fetchThread(thread.id);
-			if (lookingUp === thread) remember(fetched.members);
+			fetched = await sdk.threads.fetchThread(thread.id);
 		} catch (error) {
-			failed = true;
 			failure = error;
 		}
+
 		// a reset meanwhile: the answer is of a chat no longer shown
 		if (lookingUp !== thread) return;
 		lookingUp = undefined;
-		if (failed) {
-			report(failure);
-			if (attempt < ATTEMPTS) {
-				for (const id of asked) waiting.add(id);
-			}
+
+		if (fetched) {
+			onFound(thread, fetched.members, asked);
+		} else {
+			onFailed(thread, failure);
 		}
-		for (const id of waiting) {
-			if (known.has(id)) waiting.delete(id);
+	};
+
+	const onFound = (
+		thread: IThread,
+		members: readonly IThreadMember[],
+		asked: ReadonlySet<string>,
+	) => {
+		failures = 0;
+		remember(members);
+
+		for (const id of [
+			...unnamed,
+		]) {
+			// named now, or asked about and not in the thread: asking again won't help
+			if (known.has(id) || asked.has(id)) unnamed.delete(id);
 		}
-		if (!waiting.size) return;
-		if (!failed) {
-			void lookUp(thread);
+
+		// the rest joined while the lookup ran
+		if (unnamed.size > 0) void lookUp(thread);
+	};
+
+	const onFailed = (thread: IThread, error: unknown) => {
+		report(error);
+		failures += 1;
+
+		if (failures >= MAX_FAILURES) {
+			failures = 0;
+			unnamed.clear();
 			return;
 		}
-		retry = setTimeout(() => {
-			retry = undefined;
-			void lookUp(thread, attempt + 1);
+		if (unnamed.size === 0) return;
+
+		retryTimer = setTimeout(() => {
+			retryTimer = undefined;
+			void lookUp(thread);
 		}, RETRY_DELAY);
 	};
 
@@ -75,15 +104,18 @@ export function createMembers(
 		known,
 		remember,
 		joined(thread, memberId) {
-			if (memberId && known.has(memberId)) return;
-			if (memberId) waiting.add(memberId);
-			if (!lookingUp && !retry) void lookUp(thread);
+			if (memberId) {
+				if (known.has(memberId)) return;
+				unnamed.add(memberId);
+			}
+			if (!isBusy()) void lookUp(thread);
 		},
 		clear() {
-			clearTimeout(retry);
-			retry = undefined;
+			clearTimeout(retryTimer);
+			retryTimer = undefined;
 			lookingUp = undefined;
-			waiting.clear();
+			failures = 0;
+			unnamed.clear();
 			known.clear();
 		},
 	};
