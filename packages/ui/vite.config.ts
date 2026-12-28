@@ -88,6 +88,8 @@ export default defineConfig(({ mode }) => {
 		test: {
 			name: 'ui',
 			environment: 'happy-dom',
+			// [Claude] describe, it, expect, vi, … without importing them in every test, as in @webitel/ui-sdk.
+			globals: true,
 			// [Claude] ui-sdk and the styleguide ship TypeScript and .vue sources, and PrimeVue is swapped through aliases (build/shadow-aliases.ts): all of them have to go through Vite instead of being loaded as plain node_modules.
 			server: {
 				deps: {

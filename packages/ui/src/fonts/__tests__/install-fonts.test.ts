@@ -1,11 +1,10 @@
-import { afterEach, describe, expect, it } from 'vitest';
 import {
 	buildFontFaceCss,
 	FONT_FACES,
 	MONTSERRAT_FAMILY,
 	WORK_SANS_FAMILY,
-} from './font-faces';
-import { installFonts } from './install-fonts';
+} from '../font-faces';
+import { installFonts } from '../install-fonts';
 
 const BASE_URL = 'https://widget.example/widget/1.0.0/fonts/';
 

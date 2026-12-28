@@ -1,4 +1,4 @@
-// [Claude] A stand-in for core's client in tests: its store, its events and connect/disconnect, without any network. Not part of the package (excluded in tsconfig.build.json).
+// [Claude] A stand-in for core's client in tests: its store, its events and connect/disconnect, without any network. Outside src, so it never reaches the package.
 import type {
 	ChatState,
 	ClientEvents,
@@ -6,7 +6,6 @@ import type {
 	Message,
 	WebWidgetClient,
 } from '@webitel/web-widget-core';
-import { vi } from 'vitest';
 
 export const EMPTY_CHAT: ChatState = {
 	messages: [],

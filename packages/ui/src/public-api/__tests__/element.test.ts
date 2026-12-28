@@ -1,24 +1,15 @@
-import {
-	afterEach,
-	beforeAll,
-	describe,
-	expect,
-	expectTypeOf,
-	it,
-	vi,
-} from 'vitest';
 import { nextTick } from 'vue';
 import {
 	createFakeClient,
 	createMessage,
 	EMPTY_CHAT,
-} from '../test/fake-client';
+} from '../../../tests/fake-client';
 import {
 	defineWebitelWebWidget,
 	WEBITEL_WEB_WIDGET_TAG,
 	type WebitelWebWidgetElement,
-} from './element';
-import { WebitelWebWidgetEvent } from './events';
+} from '../element';
+import { WebitelWebWidgetEvent } from '../events';
 
 const mount = async (
 	client?: WebitelWebWidgetElement['client'],

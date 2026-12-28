@@ -2,13 +2,12 @@ import {
 	createClient,
 	createRecaptchaProvider,
 } from '@webitel/web-widget-core';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createFakeClient } from '../test/fake-client';
+import { createFakeClient } from '../../../tests/fake-client';
 import {
 	WEBITEL_WEB_WIDGET_TAG,
 	type WebitelWebWidgetElement,
-} from './element';
-import { init } from './init';
+} from '../element';
+import { init } from '../init';
 
 vi.mock('@webitel/web-widget-core', async (importOriginal) => ({
 	...(await importOriginal<typeof import('@webitel/web-widget-core')>()),
