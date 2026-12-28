@@ -65,7 +65,7 @@ Both packages share one version. Build order follows `workspaces` in `package.js
 
 A pre-commit hook (husky + lint-staged) runs `biome check --write` on staged files.
 
-Technical decisions behind the ui package, with their context and alternatives: [`packages/ui/docs/adr`](packages/ui/docs/adr/README.md).
+Technical decisions behind the ui package, with their context and alternatives: [`packages/ui/docs/adr`](packages/ui/docs/adr/README.md). What is knowingly not right yet: [`packages/ui/KNOWN_ISSUES.md`](packages/ui/KNOWN_ISSUES.md).
 
 ## CI
 

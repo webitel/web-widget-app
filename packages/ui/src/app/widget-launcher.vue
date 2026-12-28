@@ -42,7 +42,7 @@ const badgeValue = computed(() =>
 );
 </script>
 
-<style>
+<style scoped>
 .widget-launcher {
   position: relative;
   display: flex;

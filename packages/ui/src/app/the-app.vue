@@ -1,11 +1,13 @@
 <template>
   <div class="webitel-web-widget">
-    <!-- [Claude] Mounted on the first open and kept afterwards, so reopening is instant and the window keeps its state. -->
-    <widget-window
-      v-if="wasOpened"
-      v-show="isOpen"
-      @close="close"
-    />
+    <!-- [Claude] Mounted on the first open and kept afterwards, so reopening is instant and the window keeps its state. Rises from the launcher's corner when it opens and sinks back when it closes. -->
+    <transition name="widget-window">
+      <widget-window
+        v-if="isWindowInitialized"
+        v-show="isOpen"
+        @close="close"
+      />
+    </transition>
     <widget-launcher
       :open="isOpen"
       :unread-count="unreadCount"
@@ -46,12 +48,12 @@ if (shadowRoot) {
 const { unreadCount } = provideWidgetClient(toRef(props, 'client'));
 
 const isOpen = ref(false);
-const wasOpened = ref(false);
+const isWindowInitialized = ref(false);
 
 const toggle = () => {
 	isOpen.value = !isOpen.value;
 	if (isOpen.value) {
-		wasOpened.value = true;
+		isWindowInitialized.value = true;
 	}
 };
 
@@ -62,7 +64,7 @@ const close = () => {
 
 <style src="../css/theme.css"></style>
 
-<style>
+<style scoped>
 .webitel-web-widget {
   position: fixed;
   right: var(--wt-widget-semantic-padding-md);
@@ -72,5 +74,36 @@ const close = () => {
   flex-direction: column;
   align-items: flex-end;
   gap: var(--wt-widget-semantic-gap-sm);
+}
+
+.widget-window-enter-active,
+.widget-window-leave-active {
+  transform-origin: bottom right;
+}
+
+.widget-window-enter-active {
+  transition:
+    opacity 200ms ease-out,
+    transform 200ms ease-out;
+}
+
+.widget-window-leave-active {
+  transition:
+    opacity 150ms ease-in,
+    transform 150ms ease-in;
+}
+
+.widget-window-enter-from,
+.widget-window-leave-to {
+  opacity: 0;
+  transform: translateY(var(--wt-widget-semantic-gap-xs)) scale(0.96);
+}
+
+/* [Claude] Visitors who ask for less motion get a plain fade. */
+@media (prefers-reduced-motion: reduce) {
+  .widget-window-enter-from,
+  .widget-window-leave-to {
+    transform: none;
+  }
 }
 </style>

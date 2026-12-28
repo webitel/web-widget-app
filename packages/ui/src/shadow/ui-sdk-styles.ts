@@ -8,7 +8,7 @@ let isInstalled = false;
 
 // [Claude] ui-sdk names Montserrat directly; the widget's copy has its own family name (see src/fonts/font-faces.ts), followed by sans-serif, so text never falls back to ui-sdk's own fallbacks such as monospace when the font can't load.
 const toShadowCss = (css: string): string =>
-	rootToHost(css).replace(
+	rootToHost(css).replaceAll(
 		/(["']?)\bMontserrat\b\1/g,
 		`"${MONTSERRAT_FAMILY}",sans-serif`,
 	);
