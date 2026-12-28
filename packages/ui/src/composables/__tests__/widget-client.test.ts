@@ -1,12 +1,11 @@
 import type { WebWidgetClient } from '@webitel/web-widget-core';
-import { describe, expect, it } from 'vitest';
 import { effectScope, nextTick, shallowRef } from 'vue';
 import {
 	createFakeClient,
 	createMessage,
 	EMPTY_CHAT,
-} from '../test/fake-client';
-import { createWidgetClientState } from './widget-client';
+} from '../../../tests/fake-client';
+import { createWidgetClientState } from '../widget-client';
 
 describe('createWidgetClientState', () => {
 	it('mirrors the chat and the connection state of the client', () => {
