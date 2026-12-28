@@ -88,8 +88,9 @@ function readReason(details: unknown): string | undefined {
 	return undefined;
 }
 
+// what the widget reads of a failed sdk (axios) request
 interface RequestError {
-	isAxiosError?: boolean;
+	isAxiosError: true;
 	code?: string;
 	config?: {
 		signal?: AbortSignal;
@@ -100,23 +101,31 @@ interface RequestError {
 	};
 }
 
+function isRequestError(error: unknown): error is RequestError {
+	return (
+		typeof error === 'object' &&
+		error !== null &&
+		'isAxiosError' in error &&
+		error.isAxiosError === true
+	);
+}
+
 // A failed sdk request as a WidgetError by its status. A canceled one becomes
 // the reason of the caller's signal, an AbortError like a canceled fetch.
 // Anything else is passed on as it is.
 export function toRequestError(error: unknown): unknown {
-	const request = (error ?? {}) as RequestError;
-	if (request.isAxiosError !== true) return error;
-	if (request.code === 'ERR_CANCELED') {
-		return request.config?.signal?.reason ?? error;
+	if (!isRequestError(error)) return error;
+	if (error.code === 'ERR_CANCELED') {
+		return error.config?.signal?.reason ?? error;
 	}
-	if (!request.response) {
+	if (!error.response) {
 		return new WidgetError(WidgetErrorCode.Network, 'Network request failed', {
 			cause: error,
 		});
 	}
 	return statusError(
-		request.response.status,
-		request.response.data,
+		error.response.status,
+		error.response.data,
 		WidgetErrorCode.Unknown,
 	);
 }

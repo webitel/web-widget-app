@@ -1,10 +1,15 @@
-import type { AccountTokenParams } from '@webitel/chat-web-sdk';
+import type { AccountModel, AccountTokenParams } from '@webitel/chat-web-sdk';
 import { toRequestError, WidgetError } from '../shared/errors';
 import { readNumber } from '../shared/read';
 import { withTimeout } from '../shared/timeout';
 import { WidgetErrorCode } from '../shared/types';
 import type { CaptchaOptions } from '../types/auth';
-import type { AuthApiOptions, AuthEndpoints, TokenGrant } from './types';
+import type {
+	AuthApiOptions,
+	AuthEndpoints,
+	IssuedToken,
+	TokenGrant,
+} from './types';
 
 const CAPTCHA_ACTION = 'login';
 // the token request holds the token lock of every tab, so it can't hang; the
@@ -17,56 +22,69 @@ export function createAuthApi({
 	deviceId,
 	captcha,
 }: AuthApiOptions): AuthEndpoints {
+	// issueToken goes past the sdk's axios instance and its interceptor,
+	// so the widget's headers are given here
+	const tokenHeaders = async (): Promise<Record<string, string>> => {
+		const headers: Record<string, string> = {
+			'X-Webitel-Client': clientId,
+			'X-Webitel-Device': deviceId(),
+		};
+		if (captcha) {
+			const header = captcha.header ?? 'X-Webitel-Captcha';
+			headers[header] = await captchaToken(captcha);
+		}
+		return headers;
+	};
+
+	const requestToken = async (
+		params: AccountTokenParams,
+		headers: Record<string, string>,
+	): Promise<AccountModel> => {
+		try {
+			return await withTimeout(
+				account.issueToken(params, {
+					headers,
+				}),
+				TOKEN_TIMEOUT,
+				() =>
+					new WidgetError(WidgetErrorCode.Network, 'Token request timed out'),
+			);
+		} catch (error) {
+			throw toRequestError(error);
+		}
+	};
+
 	return {
 		async token(grant) {
-			// issueToken goes past the sdk's axios instance and its interceptor
-			const headers: Record<string, string> = {
-				'X-Webitel-Client': clientId,
-				'X-Webitel-Device': deviceId(),
-			};
-			if (captcha) {
-				const header = captcha.header ?? 'X-Webitel-Captcha';
-				headers[header] = await captchaToken(captcha);
-			}
-
-			let response: Awaited<ReturnType<typeof account.issueToken>>;
-			try {
-				const request = account.issueToken(
-					{
-						clientId,
-						...toTokenParams(grant),
-					},
-					{
-						headers,
-					},
-				);
-				response = await withTimeout(
-					request,
-					TOKEN_TIMEOUT,
-					() =>
-						new WidgetError(WidgetErrorCode.Network, 'Token request timed out'),
-				);
-			} catch (error) {
-				throw toRequestError(error);
-			}
-
-			const accessToken = response.token?.accessToken;
-			if (!accessToken) {
-				throw new WidgetError(
-					WidgetErrorCode.Auth,
-					'Token response has no access token',
-					{
-						details: response,
-					},
-				);
-			}
-			return {
-				accessToken,
-				refreshToken: response.token?.refreshToken,
-				// the gateway may send this int64 as a string
-				expiresIn: readNumber(response.token, 'expiresIn'),
-			};
+			const headers = await tokenHeaders();
+			const response = await requestToken(
+				{
+					clientId,
+					...toTokenParams(grant),
+				},
+				headers,
+			);
+			return toIssuedToken(response);
 		},
+	};
+}
+
+function toIssuedToken(response: AccountModel): IssuedToken {
+	const accessToken = response.token?.accessToken;
+	if (!accessToken) {
+		throw new WidgetError(
+			WidgetErrorCode.Auth,
+			'Token response has no access token',
+			{
+				details: response,
+			},
+		);
+	}
+	return {
+		accessToken,
+		refreshToken: response.token?.refreshToken,
+		// the gateway may send this int64 as a string
+		expiresIn: readNumber(response.token, 'expiresIn'),
 	};
 }
 

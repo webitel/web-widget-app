@@ -64,19 +64,18 @@ export function createSocket(options: SocketOptions): Socket {
 		options.onStateChange(next);
 	};
 
-	const settle = (error?: WidgetError): boolean => {
-		if (!settleWaiting) return false;
-		settleWaiting(error);
-		return true;
+	// ends the wait of connect(), when there is one
+	const settle = (error?: WidgetError) => {
+		settleWaiting?.(error);
 	};
 
-	const stop = (error: WidgetError): boolean => {
+	const stop = (error: WidgetError) => {
 		active = false;
 		hasConnected = false;
 		authFailures = 0;
 		void client.disconnect();
 		setState('disconnected');
-		return settle(error);
+		settle(error);
 	};
 
 	client.onConnectionChange((connection) => {
@@ -97,7 +96,11 @@ export function createSocket(options: SocketOptions): Socket {
 			options.token.invalidate();
 		}
 		const error = disconnectError(status, authFailures);
-		if (error && !stop(error)) options.onError(error);
+		if (!error) return;
+		// connect() rejects with it; with nobody waiting, the app is told
+		const someoneWaits = settleWaiting !== undefined;
+		stop(error);
+		if (!someoneWaits) options.onError(error);
 	});
 
 	for (const name of Object.values(ChatsSocketMessage)) {

@@ -23,6 +23,9 @@ import {
 	toWidgetMessage,
 } from './widget-message';
 
+type SendParams = Parameters<MessagesApi['send']>[0];
+type UploadOptions = Parameters<MessagesApi['send']>[1];
+
 export interface ChatFeature {
 	messages: MessagesApi;
 	react(messageId: string, emoji: string): Promise<void>;
@@ -135,6 +138,50 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 		throw noThread();
 	};
 
+	// A send to the thread there is. One with files fails with an upload code.
+	const sendToThread = (
+		current: IThreadTimeline,
+		params: SendParams,
+		upload: UploadOptions,
+	) => {
+		const sending = current.send(params, upload);
+		if (!params.attachments) return sending;
+		return sending.catch(rethrowUpload);
+	};
+
+	// The guest's first message starts the thread: text only, one at a time.
+	const sendFirstMessage = (body: string | undefined, params: SendParams) => {
+		// files need a thread already
+		if (!body || params.attachments) throw noThread();
+		// a new first message would take the failed one's place
+		if (first?.status === 'failed') {
+			throw new WidgetError(
+				WidgetErrorCode.BadRequest,
+				'Retry or delete the first message before sending another',
+			);
+		}
+		return start(pendingMessage(body));
+	};
+
+	const retryFirstMessage = (message: ChatMessage) => {
+		// a retry already on its way is not sent twice
+		if (starting) return starting;
+		// the same sendId: the server keeps one copy if the first try got there
+		return start({
+			...message,
+			status: 'sending',
+		});
+	};
+
+	// A retry in the thread. One with files fails with an upload code.
+	const retryInThread = (id: string, upload: UploadOptions) => {
+		const current = requireTimeline();
+		const message = findMessage(current, id);
+		const retrying = current.retry(id, upload);
+		if (!hasFiles(message)) return retrying;
+		return retrying.catch(rethrowUpload);
+	};
+
 	socket.client.onMessage(ChatsSocketMessage.ThreadMessage, (payload) => {
 		const message = payload as ISocketMessage;
 		// the first message comes before its thread is attached
@@ -155,39 +202,17 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 			async send(params, upload) {
 				const body = params.body?.trim();
 				if (!body && !params.attachments) return;
+				// it may be waiting for the thread the first message starts
 				if (starting) await starting.catch(() => {});
-				if (timeline) {
-					const sending = timeline.send(params, upload);
-					return params.attachments ? sending.catch(rethrowUpload) : sending;
-				}
-				// only text starts a thread: files need one already
-				if (!body || params.attachments) throw noThread();
-				// a new first message would take the failed one's place
-				if (first?.status === 'failed') {
-					throw new WidgetError(
-						WidgetErrorCode.BadRequest,
-						'Retry or delete the first message before sending another',
-					);
-				}
-				return start(pendingMessage(body));
+				if (timeline) return sendToThread(timeline, params, upload);
+				return sendFirstMessage(body, params);
 			},
 			// async: with no thread yet they reject instead of throwing
 			sendLocation: async (params) => requireTimeline().sendLocation(params),
 			sendContact: async (params) => requireTimeline().sendContact(params),
 			async retry(id, upload) {
-				if (first?.id === id) {
-					// a retry already on its way is not sent twice
-					if (starting) return starting;
-					// the same sendId: the server keeps one copy if the first try got there
-					return start({
-						...first,
-						status: 'sending',
-					});
-				}
-				const current = requireTimeline();
-				const message = findMessage(current, id);
-				const retrying = current.retry(id, upload);
-				return hasFiles(message) ? retrying.catch(rethrowUpload) : retrying;
+				if (first?.id === id) return retryFirstMessage(first);
+				return retryInThread(id, upload);
 			},
 			edit: async (id, body) => requireTimeline().edit(id, body.trim()),
 			async delete(id) {
