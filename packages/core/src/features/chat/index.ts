@@ -96,13 +96,15 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 
 	const sendFirst = async (message: ChatMessage) => {
 		const resetsBefore = resets;
+		// the chat was reset meanwhile: this message is not shown any more
+		const wasReset = () => resets !== resetsBefore;
 		first = message;
 		publish();
 		try {
 			const started = await startThread(ctx, message);
-			if (resets === resetsBefore) await attach(started);
+			if (!wasReset()) await attach(started);
 		} catch (error) {
-			if (resets !== resetsBefore) return;
+			if (wasReset()) return;
 			first = {
 				...message,
 				status: 'failed',

@@ -6,7 +6,6 @@ import {
 	type IThread,
 } from '@webitel/chat-web-sdk';
 import { WidgetError } from '../../shared/errors';
-import { withTimeout } from '../../shared/timeout';
 import { WidgetErrorCode } from '../../shared/types';
 import type { FeatureContext } from '../types';
 
@@ -20,10 +19,6 @@ export async function startThread(
 	message: ChatMessage,
 ): Promise<IThread> {
 	const next = nextThreadId(socket.client);
-	const missed = new WidgetError(
-		WidgetErrorCode.Network,
-		'The thread of the first message did not come',
-	);
 	try {
 		await sdk.messages.sendTextMessage({
 			body: message.body,
@@ -32,11 +27,8 @@ export async function startThread(
 			}),
 			variables: session.variables,
 		});
-		const threadId = await withTimeout(
-			next.threadId,
-			THREAD_WAIT,
-			() => missed,
-		).catch(() => undefined);
+
+		const threadId = await next.threadId;
 		if (threadId) return await sdk.threads.fetchThread(threadId);
 
 		// the send went through, so the thread is there even when the socket
@@ -45,16 +37,24 @@ export async function startThread(
 			size: 1,
 		});
 		if (items[0]) return items[0];
-		throw missed;
+
+		throw new WidgetError(
+			WidgetErrorCode.Network,
+			'The thread of the first message did not come',
+		);
 	} finally {
 		next.stop();
 	}
 }
 
-// The id of the next thread the socket shows: its creation or its first message.
+// The id of the next thread the socket shows: its creation or its first
+// message. Undefined when none shows up in THREAD_WAIT.
 function nextThreadId(client: FeatureContext['socket']['client']) {
 	const offs: Array<() => void> = [];
-	const threadId = new Promise<string>((resolve) => {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+
+	const threadId = new Promise<string | undefined>((resolve) => {
+		timer = setTimeout(() => resolve(undefined), THREAD_WAIT);
 		offs.push(
 			client.onMessage(ChatsSocketMessage.ThreadCreated, (payload) =>
 				resolve((payload as ISocketThread).id),
@@ -64,9 +64,11 @@ function nextThreadId(client: FeatureContext['socket']['client']) {
 			),
 		);
 	});
+
 	return {
 		threadId,
 		stop: () => {
+			clearTimeout(timer);
 			for (const off of offs) off();
 		},
 	};
