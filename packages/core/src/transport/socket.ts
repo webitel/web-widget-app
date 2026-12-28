@@ -1,4 +1,5 @@
 import {
+	type ChatsSocketConnection,
 	ChatsSocketConnectionStatus,
 	ChatsSocketMessage,
 	createChatsSocketClient,
@@ -51,6 +52,7 @@ export function createSocket(options: SocketOptions): Socket {
 
 	let state: ConnectionState = 'idle';
 	let active = false;
+	// the server accepted this socket once: a drop after it is a reconnect
 	let hasConnected = false;
 	let authFailures = 0;
 	let waiting: Promise<void> | undefined;
@@ -77,14 +79,8 @@ export function createSocket(options: SocketOptions): Socket {
 		return settle(error);
 	};
 
-	const retrying = () => {
-		if (active) setState(hasConnected ? 'reconnecting' : 'connecting');
-	};
-	client.onState(ChatsSocketConnectionStatus.Connecting, retrying);
-	client.onState(ChatsSocketConnectionStatus.Error, retrying);
-	// the sdk reports "connected" once the socket opens, before the server accepts the token
-	client.onState(ChatsSocketConnectionStatus.Connected, () => {
-		if (active) setState('authenticating');
+	client.onConnectionChange((connection) => {
+		if (active) setState(toConnectionState(connection, hasConnected));
 	});
 
 	client.onMessage(ChatsSocketMessage.Connected, () => {
@@ -139,6 +135,18 @@ export function createSocket(options: SocketOptions): Socket {
 			if (active) client.reconnect().catch(() => {});
 		},
 	};
+}
+
+// The sdk's connection as the widget's state. The socket is "connected" in the
+// sdk once it opens; the widget waits for the server to accept the token. The
+// sdk calls retries of a first connect reconnecting too; the widget does not.
+function toConnectionState(
+	{ status, authenticated }: ChatsSocketConnection,
+	hasConnected: boolean,
+): ConnectionState {
+	if (authenticated) return 'connected';
+	if (status === ChatsSocketConnectionStatus.Connected) return 'authenticating';
+	return hasConnected ? 'reconnecting' : 'connecting';
 }
 
 // the IM socket is served at the host root, not under the REST path

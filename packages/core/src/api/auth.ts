@@ -1,12 +1,15 @@
 import type { AccountTokenParams } from '@webitel/chat-web-sdk';
-import { WidgetError } from '../shared/errors';
+import { toRequestError, WidgetError } from '../shared/errors';
 import { readNumber } from '../shared/read';
+import { withTimeout } from '../shared/timeout';
 import { WidgetErrorCode } from '../shared/types';
-import { toRequestError } from '../transport/sdk';
 import type { CaptchaOptions } from '../types/auth';
 import type { AuthApiOptions, AuthEndpoints, TokenGrant } from './types';
 
 const CAPTCHA_ACTION = 'login';
+// the token request holds the token lock of every tab, so it can't hang; the
+// sdk's issueToken takes no signal, so the wait for it ends instead
+const TOKEN_TIMEOUT = 30_000;
 
 export function createAuthApi({
 	account,
@@ -16,6 +19,7 @@ export function createAuthApi({
 }: AuthApiOptions): AuthEndpoints {
 	return {
 		async token(grant) {
+			// issueToken goes past the sdk's axios instance and its interceptor
 			const headers: Record<string, string> = {
 				'X-Webitel-Client': clientId,
 				'X-Webitel-Device': deviceId(),
@@ -27,7 +31,7 @@ export function createAuthApi({
 
 			let response: Awaited<ReturnType<typeof account.issueToken>>;
 			try {
-				response = await account.issueToken(
+				const request = account.issueToken(
 					{
 						clientId,
 						...toTokenParams(grant),
@@ -35,6 +39,12 @@ export function createAuthApi({
 					{
 						headers,
 					},
+				);
+				response = await withTimeout(
+					request,
+					TOKEN_TIMEOUT,
+					() =>
+						new WidgetError(WidgetErrorCode.Network, 'Token request timed out'),
 				);
 			} catch (error) {
 				throw toRequestError(error);

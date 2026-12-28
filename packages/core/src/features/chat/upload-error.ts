@@ -1,5 +1,5 @@
-import { WidgetError } from '../shared/errors';
-import { WidgetErrorCode } from '../shared/types';
+import { WidgetError } from '../../shared/errors';
+import { WidgetErrorCode } from '../../shared/types';
 
 // A failed upload to the media endpoint gets a code the guest can be told about.
 export function toUploadError(error: unknown): unknown {

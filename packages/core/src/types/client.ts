@@ -15,6 +15,8 @@ export interface ClientOptions {
 	baseUrl: string;
 	// Defaults to wss://<baseUrl host>/im/ws.
 	socketUrl?: string | undefined;
+	// Where files are uploaded. Defaults to /im/media at the baseUrl host.
+	mediaUrl?: string | undefined;
 	channelId: string;
 	auth: AuthProvider | IdentityAuth;
 	captcha?: CaptchaOptions;
@@ -90,6 +92,8 @@ export interface WebWidgetClient {
 	readonly interactive: InteractiveApi;
 	connect(): Promise<void>;
 	disconnect(): void;
+	// For good: also stops following the other tabs. A new client takes its place.
+	destroy(): void;
 	reset(): void;
 	getSnapshot(): ChatState;
 	subscribe(listener: () => void): () => void;

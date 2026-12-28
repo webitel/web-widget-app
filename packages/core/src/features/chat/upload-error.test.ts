@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { statusError, WidgetError } from '../shared/errors';
-import { WidgetErrorCode } from '../shared/types';
+import { statusError, WidgetError } from '../../shared/errors';
+import { WidgetErrorCode } from '../../shared/types';
 import { toUploadError } from './upload-error';
 
 describe('toUploadError', () => {

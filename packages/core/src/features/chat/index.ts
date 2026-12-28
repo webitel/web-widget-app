@@ -4,16 +4,17 @@ import {
 	createThreadTimeline,
 	type ISocketMessage,
 	type IThread,
-	type IThreadMember,
 	type IThreadTimeline,
 	type SocketMemberAddedEventPayload,
 	toChatMessage,
 } from '@webitel/chat-web-sdk';
-import { toWidgetError, WidgetError } from '../../shared/errors';
+import { toRequestError, WidgetError } from '../../shared/errors';
 import { WidgetErrorCode } from '../../shared/types';
 import type { MessagesApi } from '../../types/client';
 import type { FeatureContext } from '../types';
+import { createMembers } from './members';
 import { startThread } from './start-thread';
+import { toUploadError } from './upload-error';
 import {
 	findCallback,
 	isShown,
@@ -31,15 +32,15 @@ export interface ChatFeature {
 }
 
 export function createChatFeature(ctx: FeatureContext): ChatFeature {
-	const { sdk, store, session, socket, emitter, report } = ctx;
+	const { sdk, store, session, socket, emitter } = ctx;
 	let thread: IThread | undefined;
 	let timeline: IThreadTimeline | undefined;
 	let loading: Promise<void> | undefined;
 	// the guest's first message, shown until its thread exists
 	let first: ChatMessage | undefined;
 	let starting: Promise<void> | undefined;
-	// every member seen, so one who left is still named
-	const members = new Map<string, IThreadMember>();
+	// work started before a reset is dropped
+	let resets = 0;
 
 	const view = (): MessageView => ({
 		readStates: {},
@@ -47,7 +48,7 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 		...(session.self && {
 			self: session.self,
 		}),
-		members,
+		members: members.known,
 	});
 
 	const publish = () => {
@@ -73,10 +74,7 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 		}));
 	};
 
-	const remember = (next: readonly IThreadMember[]) => {
-		for (const member of next) members.set(member.id, member);
-		publish();
-	};
+	const members = createMembers(ctx, () => publish());
 
 	const attach = async (next: IThread) => {
 		thread = next;
@@ -89,31 +87,52 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 		});
 		timeline.subscribe(publish);
 		first = undefined;
-		remember(next.members);
+		members.remember(next.members);
 		await timeline.load();
 	};
 
 	const sendFirst = async (message: ChatMessage) => {
+		const resetsBefore = resets;
 		first = message;
 		publish();
 		try {
-			await attach(await startThread(ctx, message));
+			const started = await startThread(ctx, message);
+			if (resets === resetsBefore) await attach(started);
 		} catch (error) {
+			if (resets !== resetsBefore) return;
 			first = {
 				...message,
 				status: 'failed',
 			};
 			publish();
-			throw toWidgetError(error);
+			throw error;
 		}
 	};
 
-	const requireTimeline = () => {
-		if (timeline) return timeline;
-		throw new WidgetError(
+	// later messages wait for the thread the first one starts
+	const start = (message: ChatMessage) => {
+		const started = sendFirst(message).finally(() => {
+			// a reset may have dropped it, and a newer start taken its place
+			if (starting === started) starting = undefined;
+		});
+		starting = started;
+		return started;
+	};
+
+	// a send with files fails with a code the guest can be told about
+	const rethrowUpload = (error: unknown): never => {
+		throw toUploadError(toRequestError(error));
+	};
+
+	const noThread = () =>
+		new WidgetError(
 			WidgetErrorCode.BadRequest,
 			'Start the chat with a text message',
 		);
+
+	const requireTimeline = () => {
+		if (timeline) return timeline;
+		throw noThread();
 	};
 
 	socket.client.onMessage(ChatsSocketMessage.ThreadMessage, (payload) => {
@@ -124,39 +143,53 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 		emitter.emit('message', toWidgetMessage(view(), toChatMessage(message)));
 	});
 
-	const onMembersChange = (payload: unknown) => {
-		const { threadId } = payload as SocketMemberAddedEventPayload;
-		if (!thread || threadId !== thread.id) return;
-		sdk.threads
-			.fetchThread(threadId)
-			.then(({ members }) => remember(members))
-			.catch(report);
-	};
-	socket.client.onMessage(ChatsSocketMessage.MemberAdded, onMembersChange);
-	socket.client.onMessage(ChatsSocketMessage.MemberLeft, onMembersChange);
+	socket.client.onMessage(ChatsSocketMessage.MemberAdded, (payload) => {
+		const { threadId, metadata } = payload as SocketMemberAddedEventPayload;
+		if (thread && threadId === thread.id) {
+			members.joined(thread, metadata?.newMemberId);
+		}
+	});
 
 	return {
 		messages: {
 			async send(params, upload) {
 				const body = params.body?.trim();
 				if (!body && !params.attachments) return;
-				// later messages wait for the thread the first one starts
 				if (starting) await starting.catch(() => {});
-				// the timeline uploads the files of a send first
-				if (timeline) return timeline.send(params, upload);
-				if (!body || params.attachments) requireTimeline();
-				starting = sendFirst(pendingMessage(body ?? '')).finally(() => {
-					starting = undefined;
-				});
-				return starting;
+				if (timeline) {
+					const sending = timeline.send(params, upload);
+					return params.attachments ? sending.catch(rethrowUpload) : sending;
+				}
+				// only text starts a thread: files need one already
+				if (!body || params.attachments) throw noThread();
+				// a new first message would take the failed one's place
+				if (first?.status === 'failed') {
+					throw new WidgetError(
+						WidgetErrorCode.BadRequest,
+						'Retry or delete the first message before sending another',
+					);
+				}
+				return start(pendingMessage(body));
 			},
-			sendLocation: (params) => requireTimeline().sendLocation(params),
-			sendContact: (params) => requireTimeline().sendContact(params),
+			// async: with no thread yet they reject instead of throwing
+			sendLocation: async (params) => requireTimeline().sendLocation(params),
+			sendContact: async (params) => requireTimeline().sendContact(params),
 			async retry(id, upload) {
-				if (first?.id === id) return sendFirst(pendingMessage(first.body));
-				return requireTimeline().retry(id, upload);
+				if (first?.id === id) {
+					// a retry already on its way is not sent twice
+					if (starting) return starting;
+					// the same sendId: the server keeps one copy if the first try got there
+					return start({
+						...first,
+						status: 'sending',
+					});
+				}
+				const current = requireTimeline();
+				const message = findMessage(current, id);
+				const retrying = current.retry(id, upload);
+				return hasFiles(message) ? retrying.catch(rethrowUpload) : retrying;
 			},
-			edit: (id, body) => requireTimeline().edit(id, body.trim()),
+			edit: async (id, body) => requireTimeline().edit(id, body.trim()),
 			async delete(id) {
 				if (first?.id === id) {
 					first = undefined;
@@ -164,9 +197,7 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 					return;
 				}
 				const current = requireTimeline();
-				const message = current
-					.getSnapshot()
-					.messages.find((item) => item.id === id);
+				const message = findMessage(current, id);
 				// a message the server never got is only removed here
 				if (message && message.seq === undefined) {
 					current.discardUnsent(id);
@@ -181,12 +212,17 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 				timeline?.markRead().catch(() => {});
 			},
 		},
-		react: (messageId, emoji) => requireTimeline().react(messageId, emoji),
+		react: async (messageId, emoji) =>
+			requireTimeline().react(messageId, emoji),
 		async press(messageId, buttonId) {
 			const current = requireTimeline();
-			const message = current
-				.getSnapshot()
-				.messages.find(({ id }) => id === messageId);
+			const message = findMessage(current, messageId);
+			if (message?.interactive?.singleUse && message.interactiveAnswer) {
+				throw new WidgetError(
+					WidgetErrorCode.BadRequest,
+					'The buttons of this message work once',
+				);
+			}
 			const callback = findCallback(message, buttonId);
 			if (!callback) {
 				throw new WidgetError(
@@ -216,12 +252,20 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 			return loading;
 		},
 		reset() {
+			resets += 1;
 			timeline?.dispose();
 			timeline = undefined;
 			thread = undefined;
 			first = undefined;
+			starting = undefined;
 			loading = undefined;
 			members.clear();
 		},
 	};
 }
+
+const hasFiles = (message: ChatMessage | undefined) =>
+	Boolean(message?.documents?.length || message?.images?.length);
+
+const findMessage = (timeline: IThreadTimeline, id: string) =>
+	timeline.getSnapshot().messages.find((message) => message.id === id);

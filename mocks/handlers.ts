@@ -331,9 +331,18 @@ const memberEvent = (peer: Peer, action: 'joined' | 'left') => {
 		[action === 'joined' ? 'member_added_event' : 'member_left_event']: {
 			thread_id: THREAD_ID,
 			contact_id: peer.contact.id,
-			metadata: {
-				name: peer.contact.name,
-			},
+			metadata:
+				action === 'joined'
+					? {
+							thread_id: THREAD_ID,
+							new_member_contact_id: peer.contact.id,
+							new_member_id: peer.id,
+						}
+					: {
+							thread_id: THREAD_ID,
+							removed_member_contact_id: peer.contact.id,
+							removed_member_id: peer.id,
+						},
 			updates_cursor: String(cursor),
 			action,
 		},
@@ -367,12 +376,19 @@ export function operatorSays(text: string): void {
 	addMessage(operator, text);
 }
 
-export function operatorAsks(): void {
+export function operatorAsks({
+	singleUse = false,
+}: {
+	singleUse?: boolean;
+} = {}): void {
 	threadExists = true;
 	addMessage(operator, {
 		type: 'text',
 		body: 'Was it helpful?',
 		interactive: {
+			...(singleUse && {
+				single_use: true,
+			}),
 			markup: {
 				rows: [
 					{

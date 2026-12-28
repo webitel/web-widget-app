@@ -7,7 +7,7 @@ import { createVariablesFeature } from './features/variables';
 import { createSession } from './session';
 import { getDeviceId } from './shared/device';
 import { createEmitter } from './shared/emitter';
-import { toWidgetError } from './shared/errors';
+import { toRequestError, toWidgetError } from './shared/errors';
 import { createStorage } from './shared/storage';
 import { createTabChannel } from './shared/tab-channel';
 import { createTabLock } from './shared/tab-lock';
@@ -50,6 +50,8 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 
 	const sdk = createSdk({
 		baseUrl: options.baseUrl,
+		// the IM gateway's media endpoint at the host root takes the guest's token
+		mediaUrl: options.mediaUrl ?? '/im/media',
 		clientId: options.channelId,
 		deviceId: () => getDeviceId(storage),
 		token: tokens,
@@ -84,7 +86,8 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		sdk,
 		store,
 		emitter,
-		report: (error) => emitter.emit('error', toWidgetError(error)),
+		report: (error) =>
+			emitter.emit('error', toWidgetError(toRequestError(error))),
 		session,
 		socket,
 	};
@@ -109,23 +112,31 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		get connectionState() {
 			return connectionState;
 		},
-		messages: chat.messages,
-		variables,
-		reactions: {
+		messages: withWidgetErrors(chat.messages),
+		variables: withWidgetErrors(variables),
+		reactions: withWidgetErrors({
 			set: chat.react,
 			clear: (messageId) => chat.react(messageId, ''),
-		},
+		}),
 		typing,
-		interactive: {
+		interactive: withWidgetErrors({
 			press: chat.press,
-		},
+		}),
 		async connect() {
 			await socket.connect();
-			await chat.load();
+			await chat.load().catch(rethrowRequest);
 		},
 		disconnect() {
 			socket.disconnect();
 			tokens.stop();
+		},
+		destroy() {
+			socket.disconnect();
+			tokens.stop();
+			chat.reset();
+			// typing follows the store's thread, so it stops too
+			store.setState(() => initialChatState);
+			tabs.close();
 		},
 		reset() {
 			storage.clear();
@@ -136,4 +147,29 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		subscribe: store.subscribe,
 		on: emitter.on,
 	};
+}
+
+const rethrowRequest = (error: unknown): never => {
+	throw toRequestError(error);
+};
+
+// The sdk rejects with its own request errors; the app gets WidgetErrors.
+// This is the one place they turn into WidgetErrors for the public API.
+function withWidgetErrors<T extends object>(api: T): T {
+	const wrapped = {} as T;
+	for (const [name, descriptor] of Object.entries(
+		Object.getOwnPropertyDescriptors(api),
+	)) {
+		const method: unknown = descriptor.value;
+		if (typeof method === 'function') {
+			descriptor.value = (...args: unknown[]) => {
+				const result = method(...args);
+				return result instanceof Promise
+					? result.catch(rethrowRequest)
+					: result;
+			};
+		}
+		Object.defineProperty(wrapped, name, descriptor);
+	}
+	return wrapped;
 }
