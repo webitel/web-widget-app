@@ -1,16 +1,20 @@
+import type {
+	MessageRevision,
+	MessageSendContactParams,
+	MessageSendLocationParams,
+	MessageSendParams,
+	MessageUploadedFile,
+} from '@webitel/chat-web-sdk';
 import type { WidgetError } from '../shared/errors';
 import type { AuthProvider, CaptchaOptions, IdentityAuth } from './auth';
 import type { ChatState } from './chat';
-import type {
-	Message,
-	MessageContact,
-	MessageLocation,
-	MessageRevision,
-} from './message';
+import type { WidgetMessage } from './message';
 import type { KeyValueStorage } from './storage';
 
 export interface ClientOptions {
 	baseUrl: string;
+	// Defaults to wss://<baseUrl host>/im/ws.
+	socketUrl?: string | undefined;
 	channelId: string;
 	auth: AuthProvider | IdentityAuth;
 	captcha?: CaptchaOptions;
@@ -32,28 +36,39 @@ export interface UnknownEvent {
 	payload: unknown;
 }
 
-export interface TypingEvent {
+export interface TypingMember {
 	name: string | undefined;
-	timeoutMs: number;
+	previewText: string | undefined;
 }
 
 export type ClientEvents = {
 	connection: ConnectionState;
-	message: Message;
-	typing: TypingEvent;
+	message: WidgetMessage;
+	typing: TypingMember[];
 	unknown: UnknownEvent;
 	error: WidgetError;
 	reset: undefined;
 };
 
-export interface SendOptions {
-	replyTo?: string | undefined;
+export interface UploadProgress {
+	loaded: number;
+	total: number | undefined;
+}
+
+export interface UploadOptions {
+	onProgress?: (progress: UploadProgress) => void;
+	signal?: AbortSignal;
+}
+
+export interface FilesApi {
+	// The returned file goes to send({ attachments: { type, uploaded: [file] } }).
+	upload(file: File, options?: UploadOptions): Promise<MessageUploadedFile>;
 }
 
 export interface MessagesApi {
-	send(text: string, options?: SendOptions): Promise<void>;
-	sendLocation(location: MessageLocation, options?: SendOptions): Promise<void>;
-	sendContact(contact: MessageContact, options?: SendOptions): Promise<void>;
+	send(params: MessageSendParams): Promise<void>;
+	sendLocation(params: MessageSendLocationParams): Promise<void>;
+	sendContact(params: MessageSendContactParams): Promise<void>;
 	retry(id: string): Promise<void>;
 	edit(id: string, text: string): Promise<void>;
 	delete(id: string): Promise<void>;
@@ -68,7 +83,7 @@ export interface ReactionsApi {
 }
 
 export interface TypingApi {
-	notify(): void;
+	notify(previewText?: string): void;
 }
 
 export interface InteractiveApi {
@@ -83,6 +98,7 @@ export interface VariablesApi {
 export interface WebWidgetClient {
 	readonly connectionState: ConnectionState;
 	readonly messages: MessagesApi;
+	readonly files: FilesApi;
 	readonly variables: VariablesApi;
 	readonly reactions: ReactionsApi;
 	readonly typing: TypingApi;

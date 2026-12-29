@@ -1,4 +1,4 @@
-import type { Message } from '@webitel/web-widget-core';
+import type { WidgetMessage } from '@webitel/web-widget-core';
 import { onScopeDispose, type Ref, useHost, watch } from 'vue';
 import type { WidgetClientState } from '../app/composables/widget-client';
 
@@ -25,7 +25,7 @@ export type WebitelWebWidgetEventMap = {
 		count: number;
 	};
 	[WebitelWebWidgetEvent.Message]: {
-		message: Message;
+		message: WidgetMessage;
 	};
 };
 

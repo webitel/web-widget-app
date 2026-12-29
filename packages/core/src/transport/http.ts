@@ -1,5 +1,6 @@
 import { statusError, tokenError, WidgetError } from '../shared/errors';
 import { parseBody } from '../shared/parse-body';
+import { WidgetErrorCode } from '../shared/types';
 import type {
 	HttpClient,
 	HttpClientOptions,
@@ -8,7 +9,7 @@ import type {
 } from './types';
 import { upload } from './upload';
 
-const CAPTCHA_ACTION = 'auth_token';
+const CAPTCHA_ACTION = 'login';
 
 interface HeaderOptions {
 	anonymous?: boolean | undefined;
@@ -20,13 +21,25 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
 	const tokenHeader = options.tokenHeader ?? 'X-Webitel-Access';
 	const captchaHeader = options.captcha?.header ?? 'X-Webitel-Captcha';
 
+	// `path` is either relative to baseUrl or a full URL (the media endpoint
+	// is not under baseUrl)
 	const buildUrl = (path: string, query: Query = {}) => {
+		let url: string;
+		if (path.startsWith('http://') || path.startsWith('https://')) {
+			url = path;
+		} else {
+			url = `${baseUrl}/${path.replace(/^\/+/, '')}`;
+		}
+
 		const search = new URLSearchParams();
 		for (const [key, value] of Object.entries(query)) {
 			if (value !== undefined) search.set(key, String(value));
 		}
-		const qs = search.toString();
-		return `${baseUrl}/${path.replace(/^\/+/, '')}${qs ? `?${qs}` : ''}`;
+		const queryString = search.toString();
+		if (queryString) {
+			url += `?${queryString}`;
+		}
+		return url;
 	};
 
 	const buildHeaders = async ({ anonymous, captcha }: HeaderOptions) => {
@@ -48,9 +61,13 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
 				headers[captchaHeader] =
 					await options.captcha.provider.getToken(CAPTCHA_ACTION);
 			} catch (cause) {
-				throw new WidgetError('captcha', 'Failed to get captcha token', {
-					cause,
-				});
+				throw new WidgetError(
+					WidgetErrorCode.Captcha,
+					'Failed to get captcha token',
+					{
+						cause,
+					},
+				);
 			}
 		}
 
@@ -77,7 +94,7 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
 			});
 		} catch (cause) {
 			if (request.signal?.aborted) throw cause;
-			throw new WidgetError('network', 'Network request failed', {
+			throw new WidgetError(WidgetErrorCode.Network, 'Network request failed', {
 				cause,
 			});
 		}
@@ -92,13 +109,15 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
 			}
 
 			const details = parseBody(await response.text());
-			if (!response.ok) throw statusError(response.status, details, 'unknown');
+			if (!response.ok)
+				throw statusError(response.status, details, WidgetErrorCode.Unknown);
 			return details;
 		},
 		async upload(request) {
 			return upload({
 				...request,
-				url: buildUrl(request.path),
+				method: request.method ?? 'POST',
+				url: buildUrl(request.path, request.query),
 				headers: await buildHeaders({}),
 			});
 		},
