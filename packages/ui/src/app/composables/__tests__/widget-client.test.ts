@@ -42,7 +42,7 @@ describe('createWidgetClientState', () => {
 				createMessage(1),
 				createMessage(2),
 				createMessage(3, 'bot'),
-				createMessage(4, 'client'),
+				createMessage(4, 'self'),
 			],
 		});
 

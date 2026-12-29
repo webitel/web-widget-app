@@ -1,8 +1,8 @@
+import type { ThreadTimelineSelf } from '@webitel/chat-web-sdk';
 import type { Variables } from '../types/client';
-import type { Identity } from '../wire/types';
 
 export interface Session {
-	readonly self: Identity | undefined;
+	readonly self: ThreadTimelineSelf | undefined;
 	readonly variables: Variables;
 	identify(): Promise<void>;
 	addVariables(variables: Variables): void;

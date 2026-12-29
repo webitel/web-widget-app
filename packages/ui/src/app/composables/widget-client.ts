@@ -2,8 +2,8 @@ import {
 	type ChatState,
 	type ConnectionState,
 	countUnread,
-	type Message,
 	type WebWidgetClient,
+	type WidgetMessage,
 } from '@webitel/web-widget-core';
 import {
 	type ComputedRef,
@@ -23,7 +23,7 @@ export type WidgetClientState = {
 	chat: Readonly<Ref<ChatState>>;
 	unreadCount: ComputedRef<number>;
 	/** Calls `handler` for each new message of whichever client is set; returns a function that stops it. */
-	onMessage(handler: (message: Message) => void): () => void;
+	onMessage(handler: (message: WidgetMessage) => void): () => void;
 };
 
 const EMPTY_CHAT: ChatState = {
@@ -31,6 +31,7 @@ const EMPTY_CHAT: ChatState = {
 	threadId: undefined,
 	readUpToSeq: 0,
 	hasOlder: false,
+	loading: false,
 };
 
 const WIDGET_CLIENT_KEY: InjectionKey<WidgetClientState> = Symbol(
@@ -44,7 +45,7 @@ export const createWidgetClientState = (
 	// [Claude] shallowRef: core's snapshots are immutable and replaced on every change, so deep reactivity would only add proxies.
 	const connectionState = shallowRef<ConnectionState>('idle');
 	const chat = shallowRef<ChatState>(EMPTY_CHAT);
-	const messageHandlers = new Set<(message: Message) => void>();
+	const messageHandlers = new Set<(message: WidgetMessage) => void>();
 
 	watch(
 		client,

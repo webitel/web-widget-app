@@ -3,8 +3,8 @@ import type {
 	ChatState,
 	ClientEvents,
 	ConnectionState,
-	Message,
 	WebWidgetClient,
+	WidgetMessage,
 } from '@webitel/web-widget-core';
 
 export const EMPTY_CHAT: ChatState = {
@@ -12,34 +12,28 @@ export const EMPTY_CHAT: ChatState = {
 	threadId: undefined,
 	readUpToSeq: 0,
 	hasOlder: false,
+	loading: false,
 };
 
+// [Claude] A message as core hands it out: chat-web-sdk's ChatMessage plus the answers core works out for the visitor.
 export const createMessage = (
 	seq: number,
-	author: Message['author'] = 'operator',
-): Message => ({
+	author: WidgetMessage['author'] = 'member',
+): WidgetMessage => ({
 	id: `message-${seq}`,
-	sendId: undefined,
 	threadId: 'thread',
 	seq,
 	type: 'text',
-	author,
-	senderName: undefined,
-	text: `text ${seq}`,
-	images: [],
-	files: [],
-	location: undefined,
-	contact: undefined,
-	replyTo: undefined,
-	buttons: undefined,
+	body: `text ${seq}`,
 	createdAt: seq,
-	editedAt: undefined,
-	deletedAt: undefined,
-	version: 1,
-	status: 'delivered',
-	reactions: [],
-	system: undefined,
-	raw: undefined,
+	author,
+	delivery: {
+		mine: author === 'self',
+		status: 'delivered',
+		readBy: [],
+		deliveredTo: [],
+	},
+	memberChange: undefined,
 });
 
 type Handler = (payload: unknown) => void;

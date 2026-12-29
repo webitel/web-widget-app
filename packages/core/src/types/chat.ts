@@ -1,8 +1,9 @@
-import type { Message } from './message';
+import type { WidgetMessage } from './message';
 
 export interface ChatState {
-	messages: readonly Message[];
+	messages: readonly WidgetMessage[];
 	threadId: string | undefined;
 	readUpToSeq: number;
 	hasOlder: boolean;
+	loading: boolean;
 }

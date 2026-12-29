@@ -2,7 +2,7 @@ import type { VariablesApi } from '../../types/client';
 import type { FeatureContext } from '../types';
 
 export function createVariablesFeature(ctx: FeatureContext): VariablesApi {
-	const { api, session, store } = ctx;
+	const { sdk, session, store } = ctx;
 
 	return {
 		get: () => ({
@@ -12,7 +12,14 @@ export function createVariablesFeature(ctx: FeatureContext): VariablesApi {
 			session.addVariables(variables);
 
 			const { threadId } = store.getSnapshot();
-			if (threadId) await api.threads.setVariables(threadId, variables);
+			if (threadId) {
+				await sdk.threads.setVariables(threadId, {
+					variables: Object.entries(variables).map(([key, value]) => ({
+						key,
+						value,
+					})),
+				});
+			}
 		},
 	};
 }
