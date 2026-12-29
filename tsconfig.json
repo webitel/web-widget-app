@@ -3,17 +3,22 @@
 	"compilerOptions": {
 		"declaration": false,
 		"isolatedDeclarations": false,
+		"allowImportingTsExtensions": true,
 		"paths": {
 			"@webitel/web-widget-core": [
 				"./packages/core/src/index.ts"
 			],
 			"@webitel/web-widget-ui": [
 				"./packages/ui/src/index.ts"
+			],
+			"vue": [
+				"./node_modules/vue"
 			]
 		}
 	},
 	"include": [
 		"mocks",
-		"examples"
+		"examples",
+		"packages/ui/src/env.d.ts"
 	]
 }

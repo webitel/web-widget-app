@@ -6,9 +6,16 @@
 		"emitDeclarationOnly": true,
 		"outDir": "dist",
 		"rootDir": "src",
-		"paths": {}
+		"paths": {
+			"vue": [
+				"../../node_modules/vue"
+			]
+		}
 	},
+	"include": [
+		"src"
+	],
 	"exclude": [
-		"src/**/*.test.ts"
+		"src/**/__tests__"
 	]
 }
