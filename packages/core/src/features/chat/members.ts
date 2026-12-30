@@ -1,9 +1,15 @@
-import type { IThread, IThreadMember } from '@webitel/chat-web-sdk';
+import type {
+	IThread,
+	IThreadMember,
+	ThreadMemberModel,
+} from '@webitel/chat-web-sdk';
 import type { FeatureContext } from '../types';
 
 export interface Members {
 	// every member seen, so one who left is still named
 	readonly known: ReadonlyMap<string, IThreadMember>;
+	// the same members; a new array only when they change
+	readonly list: readonly ThreadMemberModel[];
 	remember(members: readonly IThreadMember[]): void;
 	joined(thread: IThread, memberId: string, signal: AbortSignal): Promise<void>;
 	clear(): void;
@@ -14,12 +20,17 @@ export function createMembers(
 	onChange: () => void,
 ): Members {
 	const known = new Map<string, IThreadMember>();
+	let list: readonly ThreadMemberModel[] = [];
 	const lookingUp = new Set<string>();
 
 	const remember = (members: readonly IThreadMember[]) => {
 		for (const member of members) {
 			known.set(member.id, member);
 		}
+		// the cast is for contact.iss: IThreadMember marks a missing one another way
+		list = [
+			...known.values(),
+		] as ThreadMemberModel[];
 		onChange();
 	};
 
@@ -35,6 +46,9 @@ export function createMembers(
 
 	return {
 		known,
+		get list() {
+			return list;
+		},
 		remember,
 		async joined(thread, memberId, signal) {
 			if (known.has(memberId) || lookingUp.has(memberId)) return;
@@ -45,6 +59,7 @@ export function createMembers(
 		},
 		clear() {
 			known.clear();
+			list = [];
 			lookingUp.clear();
 		},
 	};

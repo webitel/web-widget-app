@@ -3,6 +3,9 @@ import type { ChatState } from '../types/chat';
 export const initialChatState: ChatState = {
 	messages: [],
 	threadId: undefined,
+	members: [],
+	selfMemberId: undefined,
+	readStates: {},
 	readUpToSeq: 0,
 	hasOlder: false,
 	loading: false,
