@@ -2,7 +2,7 @@ import {
 	type ChatMessage,
 	getMessageAuthor,
 	getMessageDelivery,
-	type IThreadMember,
+	type ThreadMemberModel,
 	type ThreadTimelineSelf,
 	type ThreadTimelineState,
 	toMemberChange,
@@ -13,7 +13,7 @@ export interface MessageView {
 	readStates: ThreadTimelineState['readStates'];
 	selfMemberId?: string;
 	self?: ThreadTimelineSelf;
-	members: ReadonlyMap<string, IThreadMember>;
+	members: readonly ThreadMemberModel[];
 }
 
 export function toWidgetMessage(
@@ -25,9 +25,7 @@ export function toWidgetMessage(
 		author: getMessageAuthor(view, message),
 		delivery: getMessageDelivery(view, message),
 		memberChange: toMemberChange(message, {
-			members: [
-				...view.members.values(),
-			],
+			members: view.members,
 		}),
 	};
 }
@@ -42,7 +40,8 @@ export function isShown(
 	const isSelf =
 		(id !== undefined && id === view.selfMemberId) ||
 		(contactId !== undefined && contactId === view.self?.id);
-	const isBot = Boolean(id && view.members.get(id)?.contact.isBot);
+	const member = view.members.find((member) => member.id === id);
+	const isBot = Boolean(member?.contact.isBot);
 	return !isSelf && !isBot;
 }
 

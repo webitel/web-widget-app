@@ -534,6 +534,46 @@ describe('client on the mocks', () => {
 		expect(fetched()).toBe(before + 1);
 	});
 
+	it('gives the members, the own member id and the read states of the thread', async () => {
+		const client = openClient();
+		await client.connect();
+		expect(client.getSnapshot()).toMatchObject({
+			members: [],
+			selfMemberId: undefined,
+			readStates: {},
+		});
+
+		await client.messages.send({
+			body: 'Hello',
+		});
+		const memberIds = () => client.getSnapshot().members.map(({ id }) => id);
+		await waitFor(() => memberIds().includes('member-operator'));
+		expect(memberIds()).toEqual([
+			'member-client',
+			'member-operator',
+		]);
+		expect(client.getSnapshot().selfMemberId).toBe('member-client');
+
+		const { members } = client.getSnapshot();
+		// the mock operator reads the message
+		await waitFor(
+			() =>
+				client.getSnapshot().readStates['member-operator']?.readUpToSeq === 1,
+		);
+		expect(client.getSnapshot().members).toBe(members);
+
+		operatorLeaves();
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect(memberIds()).toContain('member-operator');
+
+		client.reset();
+		expect(client.getSnapshot()).toMatchObject({
+			members: [],
+			selfMemberId: undefined,
+			readStates: {},
+		});
+	});
+
 	it('sends typing only once the thread exists', async () => {
 		const client = openClient();
 		await client.connect();
