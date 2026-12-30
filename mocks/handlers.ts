@@ -307,7 +307,7 @@ const sent = async (
 	await delay(150);
 	if (!threadExists) {
 		threadExists = true;
-		memberEvent(client, 'joined');
+		memberJoined(client);
 		later(operatorJoins, 300);
 	}
 	const message = addMessage(client, content, sendId, replyToId);
@@ -320,22 +320,38 @@ const sent = async (
 	});
 };
 
-const memberEvent = (peer: Peer, action: 'joined' | 'left') => {
-	if (action === 'joined') {
-		threadMembers.add(peer);
-	} else {
-		threadMembers.delete(peer);
-	}
+const memberJoined = (peer: Peer) => {
+	threadMembers.add(peer);
 	cursor += 1;
 	broadcast({
-		[action === 'joined' ? 'member_added_event' : 'member_left_event']: {
+		member_added_event: {
 			thread_id: THREAD_ID,
 			contact_id: peer.contact.id,
 			metadata: {
-				name: peer.contact.name,
+				thread_id: THREAD_ID,
+				new_member_contact_id: peer.contact.id,
+				new_member_id: peer.id,
 			},
 			updates_cursor: String(cursor),
-			action,
+			action: 'joined',
+		},
+	});
+};
+
+const memberLeft = (peer: Peer) => {
+	threadMembers.delete(peer);
+	cursor += 1;
+	broadcast({
+		member_left_event: {
+			thread_id: THREAD_ID,
+			contact_id: peer.contact.id,
+			metadata: {
+				thread_id: THREAD_ID,
+				removed_member_contact_id: peer.contact.id,
+				removed_member_id: peer.id,
+			},
+			updates_cursor: String(cursor),
+			action: 'left',
 		},
 	});
 };
@@ -355,11 +371,11 @@ export function resetMockServer(): void {
 }
 
 export function operatorJoins(): void {
-	memberEvent(operator, 'joined');
+	memberJoined(operator);
 }
 
 export function operatorLeaves(): void {
-	memberEvent(operator, 'left');
+	memberLeft(operator);
 }
 
 export function operatorSays(text: string): void {
@@ -367,12 +383,19 @@ export function operatorSays(text: string): void {
 	addMessage(operator, text);
 }
 
-export function operatorAsks(): void {
+export function operatorAsks({
+	singleUse = false,
+}: {
+	singleUse?: boolean;
+} = {}): void {
 	threadExists = true;
 	addMessage(operator, {
 		type: 'text',
 		body: 'Was it helpful?',
 		interactive: {
+			...(singleUse && {
+				single_use: true,
+			}),
 			markup: {
 				rows: [
 					{

@@ -5,6 +5,18 @@ export interface Emitter<Events extends Record<string, unknown>> {
 	emit<K extends keyof Events>(event: K, payload: Events[K]): void;
 }
 
+export const ConnectionState = {
+	Idle: 'idle',
+	Connecting: 'connecting',
+	Authenticating: 'authenticating',
+	Connected: 'connected',
+	Reconnecting: 'reconnecting',
+	Disconnected: 'disconnected',
+} as const;
+
+export type ConnectionState =
+	(typeof ConnectionState)[keyof typeof ConnectionState];
+
 export const WidgetErrorCode = {
 	Network: 'network',
 	Auth: 'auth',

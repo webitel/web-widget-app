@@ -16,8 +16,12 @@ export function createTabChannel(name: string): TabChannel {
 	}
 
 	const channel = new BroadcastChannel(name);
+	let closed = false;
 	return {
-		announceReset: () => channel.postMessage(RESET),
+		// a closed channel throws on postMessage; there is no tab to tell then
+		announceReset: () => {
+			if (!closed) channel.postMessage(RESET);
+		},
 		onReset(listener) {
 			const handle = (event: MessageEvent) => {
 				if (event.data === RESET) listener();
@@ -25,6 +29,9 @@ export function createTabChannel(name: string): TabChannel {
 			channel.addEventListener('message', handle);
 			return () => channel.removeEventListener('message', handle);
 		},
-		close: () => channel.close(),
+		close: () => {
+			closed = true;
+			channel.close();
+		},
 	};
 }

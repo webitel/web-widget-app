@@ -10,6 +10,8 @@ type UploadOptions = NonNullable<
 	Parameters<WebWidgetClient['messages']['send']>[1]
 >;
 
+type UploadResult = 'sent' | 'canceled' | 'failed';
+
 export const WEBITEL_CHAT_TAG = 'webitel-chat';
 
 const template = `
@@ -136,7 +138,7 @@ export class WebitelChatElement extends HTMLElement {
 
 		const replyTo = this.#replyTo;
 		const allImages = files.every((file) => file.type.startsWith('image/'));
-		const canceled = await this.#upload((upload) =>
+		const result = await this.#uploadWithTray((upload) =>
 			client.messages.send(
 				{
 					attachments: {
@@ -149,15 +151,17 @@ export class WebitelChatElement extends HTMLElement {
 			),
 		);
 		// a canceled message is removed, so its reply is picked again
-		if (canceled && replyTo && !this.#replyTo) {
+		if (result === 'canceled' && replyTo && !this.#replyTo) {
 			this.#replyTo = replyTo;
 			this.#render();
 		}
 	}
 
 	// While files upload, the tray above the input shows the progress and a
-	// cancel button. Resolves true when canceled.
-	async #upload(run: (upload: UploadOptions) => Promise<void>) {
+	// cancel button.
+	async #uploadWithTray(
+		run: (upload: UploadOptions) => Promise<void>,
+	): Promise<UploadResult> {
 		const controller = new AbortController();
 		this.#uploading = controller;
 		this.#showTray('Uploading 0%');
@@ -171,18 +175,18 @@ export class WebitelChatElement extends HTMLElement {
 				},
 			});
 			this.#hideTray();
-			return false;
+			return 'sent';
 		} catch (error) {
 			if (controller.signal.aborted) {
 				this.#hideTray();
-				return true;
+				return 'canceled';
 			}
 			if (error instanceof WidgetError) {
 				this.#showTray(`Upload failed: ${error.code}`);
 			} else {
 				this.#showTray('Upload failed');
 			}
-			return false;
+			return 'failed';
 		} finally {
 			this.#uploading = undefined;
 		}
@@ -357,7 +361,7 @@ export class WebitelChatElement extends HTMLElement {
 					if (filesOf(message).length === 0) {
 						return client.messages.retry(message.id);
 					}
-					await this.#upload((upload) =>
+					await this.#uploadWithTray((upload) =>
 						client.messages.retry(message.id, upload),
 					);
 				}),

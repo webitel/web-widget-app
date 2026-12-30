@@ -5,13 +5,11 @@ import {
 	createThreadsService,
 	type ServiceConfig,
 } from '@webitel/chat-web-sdk';
-import { statusError, WidgetError } from '../shared/errors';
-import { WidgetErrorCode } from '../shared/types';
 import type { TokenProvider } from './types';
-import { toUploadError } from './upload-error';
 
 export interface SdkOptions {
 	baseUrl: string;
+	mediaUrl: string;
 	clientId: string;
 	deviceId: () => string;
 	token: TokenProvider;
@@ -24,16 +22,23 @@ export interface Sdk {
 	threads: ReturnType<typeof createThreadsService>;
 }
 
-interface RetriedConfig {
-	retried?: boolean;
+interface FailedRequest {
+	config?: {
+		retried?: boolean;
+	};
+	response?: {
+		status?: number;
+	};
+}
+
+function isFirstUnauthorized({ config, response }: FailedRequest): boolean {
+	return response?.status === 401 && config !== undefined && !config.retried;
 }
 
 export function createSdk(options: SdkOptions): Sdk {
 	const config = createServiceConfig({
 		baseUrl: options.baseUrl,
-		// files go to the IM gateway's media endpoint at the host root, because
-		// it takes the guest's token
-		mediaUrl: '/im/media',
+		mediaUrl: options.mediaUrl,
 		accessToken: () => options.token.getToken(),
 	});
 	const axios = config.axiosInstance;
@@ -45,17 +50,13 @@ export function createSdk(options: SdkOptions): Sdk {
 	});
 
 	axios.interceptors.response.use(undefined, async (error) => {
-		const request = error.config as
-			| (typeof error.config & RetriedConfig)
-			| undefined;
-		if (error.response?.status === 401 && request && !request.retried) {
-			options.token.invalidate();
-			request.retried = true;
-			return axios(request);
+		if (!isFirstUnauthorized(error)) {
+			// unchanged: the sdk reads why a send failed from the axios error
+			throw error;
 		}
-		const failure = toRequestError(error);
-		// the timeline uploads a send's files to config.mediaUrl
-		throw request?.url === config.mediaUrl ? toUploadError(failure) : failure;
+		options.token.invalidate();
+		error.config.retried = true;
+		return axios(error.config);
 	});
 
 	return {
@@ -64,30 +65,4 @@ export function createSdk(options: SdkOptions): Sdk {
 		messages: createMessagesService(config),
 		threads: createThreadsService(config),
 	};
-}
-
-interface RequestError {
-	code?: string;
-	config?: {
-		signal?: AbortSignal;
-	};
-	response?: {
-		status: number;
-		data: unknown;
-	};
-}
-
-// A failed request as a WidgetError by its status. A canceled one becomes
-// the reason of the caller's signal, an AbortError like a canceled fetch.
-export function toRequestError(error: unknown): unknown {
-	const { code, config, response } = (error ?? {}) as RequestError;
-	if (code === 'ERR_CANCELED') {
-		return config?.signal?.reason ?? error;
-	}
-	if (!response) {
-		return new WidgetError(WidgetErrorCode.Network, 'Network request failed', {
-			cause: error,
-		});
-	}
-	return statusError(response.status, response.data, WidgetErrorCode.Unknown);
 }
