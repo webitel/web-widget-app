@@ -1,4 +1,5 @@
-import type { HttpClient } from '../transport/types';
+import type { Sdk } from '../transport/sdk';
+import type { CaptchaOptions } from '../types/auth';
 
 export interface IdentityClaims {
 	sub: string;
@@ -28,6 +29,8 @@ export interface AuthEndpoints {
 }
 
 export interface AuthApiOptions {
-	http: HttpClient;
+	account: Sdk['account'];
 	clientId: string;
+	deviceId: () => string;
+	captcha?: CaptchaOptions | undefined;
 }

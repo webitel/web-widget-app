@@ -1,4 +1,11 @@
-import { delay, HttpResponse, http, type WebSocketHandler, ws } from 'msw';
+import {
+	delay,
+	HttpResponse,
+	http,
+	type RequestHandler,
+	type WebSocketHandler,
+	ws,
+} from 'msw';
 
 export const MOCK_BASE_URL = 'https://fake.webitel.local';
 
@@ -174,6 +181,8 @@ const historyMessage = ({ version, revisions, ...message }: MockMessage) => {
 	};
 };
 let threadExists = false;
+// who is in the thread now: the guest joins with the first message
+const threadMembers = new Set<Peer>();
 let seq = 0;
 let cursor = 0;
 
@@ -182,6 +191,16 @@ let cursor = 0;
 const fileNameByUploadId = new Map<string, string>();
 const urlByFileId = new Map<string, string>();
 let lastFileId = 0;
+
+// the operator's delayed answers, dropped on reset
+const timers = new Set<ReturnType<typeof setTimeout>>();
+const later = (callback: () => void, ms: number) => {
+	const timer = setTimeout(() => {
+		timers.delete(timer);
+		callback();
+	}, ms);
+	timers.add(timer);
+};
 
 const im = ws.link(`${MOCK_BASE_URL.replace(/^http/, 'ws')}/im/ws`);
 
@@ -193,6 +212,13 @@ const envelope = (payload: object) =>
 	});
 
 const broadcast = (payload: object) => im.broadcast(envelope(payload));
+
+const mockThread = () => ({
+	id: THREAD_ID,
+	members: [
+		...threadMembers,
+	],
+});
 
 const findMessage = (id: string) =>
 	messages.find((item) => item.message.id === id)?.message;
@@ -248,7 +274,7 @@ const addMessage = (
 };
 
 const replyTo = (message: MockMessage) => {
-	setTimeout(() => {
+	later(() => {
 		broadcast({
 			message_status_event: {
 				thread_id: THREAD_ID,
@@ -258,7 +284,7 @@ const replyTo = (message: MockMessage) => {
 			},
 		});
 	}, 600);
-	setTimeout(() => {
+	later(() => {
 		broadcast({
 			typing_event: {
 				thread_id: THREAD_ID,
@@ -267,7 +293,7 @@ const replyTo = (message: MockMessage) => {
 			},
 		});
 	}, 800);
-	setTimeout(
+	later(
 		() => addMessage(operator, `Echo: ${message.body || message.type}`),
 		2000,
 	);
@@ -281,8 +307,8 @@ const sent = async (
 	await delay(150);
 	if (!threadExists) {
 		threadExists = true;
-		memberEvent(client, 'joined');
-		setTimeout(operatorJoins, 300);
+		memberJoined(client);
+		later(operatorJoins, 300);
 	}
 	const message = addMessage(client, content, sendId, replyToId);
 	replyTo(message);
@@ -294,27 +320,62 @@ const sent = async (
 	});
 };
 
-const memberEvent = (peer: Peer, action: 'joined' | 'left') => {
+const memberJoined = (peer: Peer) => {
+	threadMembers.add(peer);
 	cursor += 1;
 	broadcast({
-		[action === 'joined' ? 'member_added_event' : 'member_left_event']: {
+		member_added_event: {
 			thread_id: THREAD_ID,
 			contact_id: peer.contact.id,
 			metadata: {
-				name: peer.contact.name,
+				thread_id: THREAD_ID,
+				new_member_contact_id: peer.contact.id,
+				new_member_id: peer.id,
 			},
 			updates_cursor: String(cursor),
-			action,
+			action: 'joined',
 		},
 	});
 };
 
+const memberLeft = (peer: Peer) => {
+	threadMembers.delete(peer);
+	cursor += 1;
+	broadcast({
+		member_left_event: {
+			thread_id: THREAD_ID,
+			contact_id: peer.contact.id,
+			metadata: {
+				thread_id: THREAD_ID,
+				removed_member_contact_id: peer.contact.id,
+				removed_member_id: peer.id,
+			},
+			updates_cursor: String(cursor),
+			action: 'left',
+		},
+	});
+};
+
+// Back to a guest with no thread yet, for tests that each start fresh.
+export function resetMockServer(): void {
+	for (const timer of timers) clearTimeout(timer);
+	timers.clear();
+	messages.length = 0;
+	tokens = 0;
+	threadExists = false;
+	threadMembers.clear();
+	seq = 0;
+	cursor = 0;
+	fileNameByUploadId.clear();
+	urlByFileId.clear();
+}
+
 export function operatorJoins(): void {
-	memberEvent(operator, 'joined');
+	memberJoined(operator);
 }
 
 export function operatorLeaves(): void {
-	memberEvent(operator, 'left');
+	memberLeft(operator);
 }
 
 export function operatorSays(text: string): void {
@@ -322,12 +383,19 @@ export function operatorSays(text: string): void {
 	addMessage(operator, text);
 }
 
-export function operatorAsks(): void {
+export function operatorAsks({
+	singleUse = false,
+}: {
+	singleUse?: boolean;
+} = {}): void {
 	threadExists = true;
 	addMessage(operator, {
 		type: 'text',
 		body: 'Was it helpful?',
 		interactive: {
+			...(singleUse && {
+				single_use: true,
+			}),
 			markup: {
 				rows: [
 					{
@@ -396,7 +464,7 @@ const socketHandler: WebSocketHandler = im.addEventListener(
 	},
 );
 
-export const handlers = [
+export const handlers: Array<RequestHandler | WebSocketHandler> = [
 	socketHandler,
 
 	http.post<never, TokenBody>(
@@ -433,13 +501,16 @@ export const handlers = [
 		return HttpResponse.json({
 			items: threadExists
 				? [
-						{
-							id: THREAD_ID,
-						},
+						mockThread(),
 					]
 				: [],
 			updates_cursor: String(cursor),
 		});
+	}),
+
+	http.get(`${MOCK_BASE_URL}/v1/threads/:threadId`, async () => {
+		await delay(100);
+		return HttpResponse.json(mockThread());
 	}),
 
 	http.get(`${MOCK_BASE_URL}/v1/:threadId/messages`, async () => {
@@ -715,7 +786,7 @@ export const handlers = [
 					callback_data,
 				};
 			}
-			setTimeout(() => addMessage(operator, `You pressed ${button_code}`), 500);
+			later(() => addMessage(operator, `You pressed ${button_code}`), 500);
 			return HttpResponse.json({
 				in_reply_to: params.id,
 				button_code,

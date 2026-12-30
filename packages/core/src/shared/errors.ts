@@ -41,14 +41,6 @@ export function toWidgetError(error: unknown): WidgetError {
 	);
 }
 
-// Keeps the reason (captcha, network) when the token request itself failed.
-export function tokenError(cause: unknown): WidgetError {
-	if (cause instanceof WidgetError) return cause;
-	return new WidgetError(WidgetErrorCode.Auth, 'Failed to get access token', {
-		cause,
-	});
-}
-
 // The backend marks captcha errors on /token only in detail, e.g. api.auth.captcha_failed.
 const CAPTCHA_REASON = 'api.auth.captcha_';
 
@@ -94,4 +86,44 @@ function readReason(details: unknown): string | undefined {
 		return details.detail;
 	}
 	return undefined;
+}
+
+interface RequestError {
+	isAxiosError: true;
+	code?: string;
+	config?: {
+		signal?: AbortSignal;
+	};
+	response?: {
+		status: number;
+		data: unknown;
+	};
+}
+
+function isRequestError(error: unknown): error is RequestError {
+	return (
+		typeof error === 'object' &&
+		error !== null &&
+		'isAxiosError' in error &&
+		error.isAxiosError === true
+	);
+}
+
+// A canceled request becomes the reason of the caller's signal, an AbortError
+// like a canceled fetch. An error of anything but a request is left as it is.
+export function toRequestError(error: unknown): unknown {
+	if (!isRequestError(error)) return error;
+	if (error.code === 'ERR_CANCELED') {
+		return error.config?.signal?.reason ?? error;
+	}
+	if (!error.response) {
+		return new WidgetError(WidgetErrorCode.Network, 'Network request failed', {
+			cause: error,
+		});
+	}
+	return statusError(
+		error.response.status,
+		error.response.data,
+		WidgetErrorCode.Unknown,
+	);
 }

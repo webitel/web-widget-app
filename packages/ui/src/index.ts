@@ -6,6 +6,12 @@ import {
 	type WidgetMessage,
 } from '@webitel/web-widget-core';
 
+type UploadOptions = NonNullable<
+	Parameters<WebWidgetClient['messages']['send']>[1]
+>;
+
+type UploadResult = 'sent' | 'canceled' | 'failed';
+
 export const WEBITEL_CHAT_TAG = 'webitel-chat';
 
 const template = `
@@ -125,53 +131,62 @@ export class WebitelChatElement extends HTMLElement {
 		input.value = '';
 	}
 
-	// The files are uploaded first, with progress and a cancel button in the
-	// tray above the input. Then they are sent as one message.
+	// The files are sent as one message.
 	async #sendFiles(files: File[]) {
 		const client = this.#client;
 		if (!client) return;
 
+		const replyTo = this.#replyTo;
+		const allImages = files.every((file) => file.type.startsWith('image/'));
+		const result = await this.#uploadWithTray((upload) =>
+			client.messages.send(
+				{
+					attachments: {
+						type: allImages ? 'images' : 'documents',
+						files,
+					},
+					...this.#takeReply(),
+				},
+				upload,
+			),
+		);
+		// a canceled message is removed, so its reply is picked again
+		if (result === 'canceled' && replyTo && !this.#replyTo) {
+			this.#replyTo = replyTo;
+			this.#render();
+		}
+	}
+
+	// While files upload, the tray above the input shows the progress and a
+	// cancel button.
+	async #uploadWithTray(
+		run: (upload: UploadOptions) => Promise<void>,
+	): Promise<UploadResult> {
 		const controller = new AbortController();
 		this.#uploading = controller;
-		const percents = files.map(() => 0);
-		const showProgress = () => {
-			const lines = files.map(
-				(file, index) => `${file.name} ${percents[index]}%`,
-			);
-			this.#showTray(lines.join(', '));
-		};
-		showProgress();
+		this.#showTray('Uploading 0%');
 
 		try {
-			const uploaded = await Promise.all(
-				files.map((file, index) =>
-					client.files.upload(file, {
-						signal: controller.signal,
-						onProgress: ({ loaded, total }) => {
-							percents[index] = total ? Math.round((loaded / total) * 100) : 0;
-							showProgress();
-						},
-					}),
-				),
-			);
-			this.#hideTray();
-
-			const allImages = files.every((file) => file.type.startsWith('image/'));
-			await client.messages.send({
-				attachments: {
-					type: allImages ? 'images' : 'documents',
-					uploaded,
+			await run({
+				signal: controller.signal,
+				onProgress: ({ loaded, total }) => {
+					const percent = total ? Math.round((loaded / total) * 100) : 0;
+					this.#showTray(`Uploading ${percent}%`);
 				},
-				...this.#takeReply(),
 			});
+			this.#hideTray();
+			return 'sent';
 		} catch (error) {
 			if (controller.signal.aborted) {
 				this.#hideTray();
-			} else if (error instanceof WidgetError) {
+				return 'canceled';
+			}
+			if (error instanceof WidgetError) {
 				this.#showTray(`Upload failed: ${error.code}`);
 			} else {
 				this.#showTray('Upload failed');
 			}
+			return 'failed';
 		} finally {
 			this.#uploading = undefined;
 		}
@@ -342,7 +357,14 @@ export class WebitelChatElement extends HTMLElement {
 
 		if (message.delivery.status === 'failed') {
 			return [
-				action('Retry', () => client.messages.retry(message.id)),
+				action('Retry', async () => {
+					if (filesOf(message).length === 0) {
+						return client.messages.retry(message.id);
+					}
+					await this.#uploadWithTray((upload) =>
+						client.messages.retry(message.id, upload),
+					);
+				}),
 				action('Delete', () => client.messages.delete(message.id)),
 			];
 		}

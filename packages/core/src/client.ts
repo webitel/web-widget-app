@@ -1,26 +1,24 @@
 import { createAuthApi } from './api/auth';
 import { createTokenSource } from './auth';
 import { createChatFeature } from './features/chat';
-import { createFilesFeature } from './features/files';
 import type { FeatureContext } from './features/types';
 import { createTypingFeature } from './features/typing';
 import { createVariablesFeature } from './features/variables';
 import { createSession } from './session';
 import { getDeviceId } from './shared/device';
 import { createEmitter } from './shared/emitter';
-import { toWidgetError } from './shared/errors';
+import { toRequestError, toWidgetError } from './shared/errors';
 import { createStorage } from './shared/storage';
 import { createTabChannel } from './shared/tab-channel';
 import { createTabLock } from './shared/tab-lock';
+import { ConnectionState } from './shared/types';
 import { initialChatState } from './store/chat';
 import { createStore } from './store/create-store';
-import { createHttpClient } from './transport/http';
 import { createSdk } from './transport/sdk';
 import { createSocket } from './transport/socket';
 import type {
 	ClientEvents,
 	ClientOptions,
-	ConnectionState,
 	WebWidgetClient,
 } from './types/client';
 
@@ -34,31 +32,13 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		});
 	const store = createStore(initialChatState);
 	const tabs = createTabChannel(tabScope);
-	let connectionState: ConnectionState = 'idle';
+	let connectionState: ConnectionState = ConnectionState.Idle;
 
 	const setConnectionState = (next: ConnectionState) => {
 		if (next === connectionState) return;
 		connectionState = next;
 		emitter.emit('connection', next);
 	};
-
-	const http = createHttpClient({
-		baseUrl: options.baseUrl,
-		clientId: options.channelId,
-		deviceId: () => getDeviceId(storage),
-		token: {
-			getToken: () => tokens.getToken(),
-			invalidate: () => tokens.invalidate(),
-		},
-		...(options.captcha && {
-			captcha: options.captcha,
-		}),
-	});
-
-	const auth = createAuthApi({
-		http,
-		clientId: options.channelId,
-	});
 
 	const tokens = createTokenSource({
 		auth: options.auth,
@@ -70,9 +50,18 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 
 	const sdk = createSdk({
 		baseUrl: options.baseUrl,
+		// the IM gateway's media endpoint at the host root takes the guest's token
+		mediaUrl: options.mediaUrl ?? '/im/media',
 		clientId: options.channelId,
 		deviceId: () => getDeviceId(storage),
 		token: tokens,
+	});
+
+	const auth = createAuthApi({
+		account: sdk.account,
+		clientId: options.channelId,
+		deviceId: () => getDeviceId(storage),
+		captcha: options.captcha,
 	});
 
 	const session = createSession(
@@ -97,15 +86,13 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		sdk,
 		store,
 		emitter,
-		report: (error) => emitter.emit('error', toWidgetError(error)),
+		report: (error) =>
+			emitter.emit('error', toWidgetError(toRequestError(error))),
 		session,
 		socket,
 	};
 
-	// the media endpoint is at the host root, like the socket, not under baseUrl
-	const mediaUrl = `${new URL(options.baseUrl).origin}/im/media`;
-	const files = createFilesFeature(http, mediaUrl);
-	const chat = createChatFeature(ctx, files);
+	const chat = createChatFeature(ctx);
 	const variables = createVariablesFeature(ctx);
 	const typing = createTypingFeature(ctx);
 
@@ -116,7 +103,7 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		chat.reset();
 		session.reset();
 		store.setState(() => initialChatState);
-		setConnectionState('idle');
+		setConnectionState(ConnectionState.Idle);
 		emitter.emit('reset', undefined);
 	};
 	tabs.onReset(resetLocal);
@@ -125,24 +112,44 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		get connectionState() {
 			return connectionState;
 		},
-		messages: chat.messages,
-		files,
-		variables,
+		messages: {
+			send: withWidgetErrors(chat.messages.send),
+			sendLocation: withWidgetErrors(chat.messages.sendLocation),
+			sendContact: withWidgetErrors(chat.messages.sendContact),
+			retry: withWidgetErrors(chat.messages.retry),
+			edit: withWidgetErrors(chat.messages.edit),
+			delete: withWidgetErrors(chat.messages.delete),
+			revisions: withWidgetErrors(chat.messages.revisions),
+			loadOlder: withWidgetErrors(chat.messages.loadOlder),
+			markRead: chat.messages.markRead,
+		},
+		variables: {
+			set: withWidgetErrors(variables.set),
+			get: variables.get,
+		},
 		reactions: {
-			set: chat.react,
-			clear: (messageId) => chat.react(messageId, ''),
+			set: withWidgetErrors(chat.react),
+			clear: withWidgetErrors((messageId) => chat.react(messageId, '')),
 		},
 		typing,
 		interactive: {
-			press: chat.press,
+			press: withWidgetErrors(chat.press),
 		},
-		async connect() {
+		connect: withWidgetErrors(async () => {
 			await socket.connect();
 			await chat.load();
-		},
+		}),
 		disconnect() {
 			socket.disconnect();
 			tokens.stop();
+		},
+		destroy() {
+			socket.disconnect();
+			tokens.stop();
+			chat.reset();
+			// typing follows the store's thread, so it stops too
+			store.setState(() => initialChatState);
+			tabs.close();
 		},
 		reset() {
 			storage.clear();
@@ -152,5 +159,18 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		getSnapshot: store.getSnapshot,
 		subscribe: store.subscribe,
 		on: emitter.on,
+	};
+}
+
+// The sdk rejects with its own request errors; the app gets WidgetErrors.
+function withWidgetErrors<Args extends unknown[], Result>(
+	method: (...args: Args) => Promise<Result>,
+) {
+	return async (...args: Args): Promise<Result> => {
+		try {
+			return await method(...args);
+		} catch (error) {
+			throw toRequestError(error);
+		}
 	};
 }

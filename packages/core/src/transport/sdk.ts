@@ -5,12 +5,11 @@ import {
 	createThreadsService,
 	type ServiceConfig,
 } from '@webitel/chat-web-sdk';
-import { statusError, WidgetError } from '../shared/errors';
-import { WidgetErrorCode } from '../shared/types';
 import type { TokenProvider } from './types';
 
 export interface SdkOptions {
 	baseUrl: string;
+	mediaUrl: string;
 	clientId: string;
 	deviceId: () => string;
 	token: TokenProvider;
@@ -23,13 +22,23 @@ export interface Sdk {
 	threads: ReturnType<typeof createThreadsService>;
 }
 
-interface RetriedConfig {
-	retried?: boolean;
+interface FailedRequest {
+	config?: {
+		retried?: boolean;
+	};
+	response?: {
+		status?: number;
+	};
+}
+
+function isFirstUnauthorized({ config, response }: FailedRequest): boolean {
+	return response?.status === 401 && config !== undefined && !config.retried;
 }
 
 export function createSdk(options: SdkOptions): Sdk {
 	const config = createServiceConfig({
 		baseUrl: options.baseUrl,
+		mediaUrl: options.mediaUrl,
 		accessToken: () => options.token.getToken(),
 	});
 	const axios = config.axiosInstance;
@@ -41,21 +50,13 @@ export function createSdk(options: SdkOptions): Sdk {
 	});
 
 	axios.interceptors.response.use(undefined, async (error) => {
-		const request = error.config as
-			| (typeof error.config & RetriedConfig)
-			| undefined;
-		const status: number | undefined = error.response?.status;
-		if (status === 401 && request && !request.retried) {
-			options.token.invalidate();
-			request.retried = true;
-			return axios(request);
+		if (!isFirstUnauthorized(error)) {
+			// unchanged: the sdk reads why a send failed from the axios error
+			throw error;
 		}
-		if (status === undefined) {
-			throw new WidgetError(WidgetErrorCode.Network, 'Network request failed', {
-				cause: error,
-			});
-		}
-		throw statusError(status, error.response?.data, WidgetErrorCode.Unknown);
+		options.token.invalidate();
+		error.config.retried = true;
+		return axios(error.config);
 	});
 
 	return {

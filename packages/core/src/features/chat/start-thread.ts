@@ -5,40 +5,81 @@ import {
 	type ISocketThread,
 	type IThread,
 } from '@webitel/chat-web-sdk';
+import { WidgetError } from '../../shared/errors';
+import { WidgetErrorCode } from '../../shared/types';
 import type { FeatureContext } from '../types';
+
+const THREAD_WAIT = 30_000;
 
 // The guest's first message starts the thread. The send does not return it:
 // the thread's id comes with its first socket event.
 export async function startThread(
 	{ sdk, session, socket }: FeatureContext,
 	message: ChatMessage,
+	signal: AbortSignal,
 ): Promise<IThread> {
-	const threadId = nextThreadId(socket.client);
-	await sdk.messages.sendTextMessage({
-		body: message.body,
-		...(message.sendId && {
-			sendId: message.sendId,
-		}),
-		variables: session.variables,
-	});
-	return sdk.threads.fetchThread(await threadId);
+	const next = nextThreadId(socket.client, signal);
+	try {
+		await sdk.messages.sendTextMessage({
+			body: message.body,
+			...(message.sendId && {
+				sendId: message.sendId,
+			}),
+			variables: session.variables,
+		});
+
+		const threadId = await next.threadId;
+		signal.throwIfAborted();
+		if (threadId) return await sdk.threads.fetchThread(threadId);
+
+		// the send went through, so the thread is there even when the socket
+		// missed its event (a reconnect at that moment)
+		const { items } = await sdk.threads.fetchThreads({
+			size: 1,
+		});
+		const [newestThread] = items;
+		if (!newestThread) {
+			throw new WidgetError(
+				WidgetErrorCode.Network,
+				'The thread of the first message did not come',
+			);
+		}
+		return newestThread;
+	} finally {
+		next.stop();
+	}
 }
 
+// The id of the next thread the socket shows: its creation or its first
+// message. Undefined when none shows up in THREAD_WAIT or the signal aborts.
 function nextThreadId(
 	client: FeatureContext['socket']['client'],
-): Promise<string> {
-	return new Promise((resolve) => {
-		const done = (threadId: string) => {
-			for (const off of offs) off();
-			resolve(threadId);
-		};
-		const offs = [
-			client.onMessage(ChatsSocketMessage.ThreadCreated, (payload) =>
-				done((payload as ISocketThread).id),
-			),
-			client.onMessage(ChatsSocketMessage.ThreadMessage, (payload) =>
-				done((payload as ISocketMessage).threadId),
-			),
-		];
+	signal: AbortSignal,
+) {
+	let resolve: (threadId: string | undefined) => void = () => {};
+	const threadId = new Promise<string | undefined>((resolvePromise) => {
+		resolve = resolvePromise;
 	});
+
+	const giveUp = () => resolve(undefined);
+	const timer = setTimeout(giveUp, THREAD_WAIT);
+	signal.addEventListener('abort', giveUp);
+	const offCreated = client.onMessage(
+		ChatsSocketMessage.ThreadCreated,
+		(payload) => resolve((payload as ISocketThread).id),
+	);
+	const offMessage = client.onMessage(
+		ChatsSocketMessage.ThreadMessage,
+		(payload) => resolve((payload as ISocketMessage).threadId),
+	);
+
+	return {
+		threadId,
+		stop() {
+			clearTimeout(timer);
+			signal.removeEventListener('abort', giveUp);
+			offCreated();
+			offMessage();
+		},
+	};
 }
