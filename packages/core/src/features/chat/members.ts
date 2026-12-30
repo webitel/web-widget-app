@@ -6,10 +6,8 @@ import type {
 import type { FeatureContext } from '../types';
 
 export interface Members {
-	// every member seen, so one who left is still named
-	readonly known: ReadonlyMap<string, IThreadMember>;
-	// the same members; a new array only when they change
-	readonly list: readonly ThreadMemberModel[];
+	// every member seen, so one who left is still named; a new array on a change
+	readonly known: readonly ThreadMemberModel[];
 	remember(members: readonly IThreadMember[]): void;
 	joined(thread: IThread, memberId: string, signal: AbortSignal): Promise<void>;
 	clear(): void;
@@ -19,18 +17,17 @@ export function createMembers(
 	{ sdk, report }: Pick<FeatureContext, 'sdk' | 'report'>,
 	onChange: () => void,
 ): Members {
-	const known = new Map<string, IThreadMember>();
-	let list: readonly ThreadMemberModel[] = [];
+	let known: readonly ThreadMemberModel[] = [];
 	const lookingUp = new Set<string>();
 
 	const remember = (members: readonly IThreadMember[]) => {
-		for (const member of members) {
-			known.set(member.id, member);
-		}
-		// the cast is for contact.iss: IThreadMember marks a missing one another way
-		list = [
-			...known.values(),
-		] as ThreadMemberModel[];
+		const ids = members.map(({ id }) => id);
+		const others = known.filter(({ id }) => !ids.includes(id));
+		// the sdk types a missing contact.iss differently in IThreadMember
+		known = [
+			...others,
+			...(members as readonly ThreadMemberModel[]),
+		];
 		onChange();
 	};
 
@@ -45,21 +42,20 @@ export function createMembers(
 	};
 
 	return {
-		known,
-		get list() {
-			return list;
+		get known() {
+			return known;
 		},
 		remember,
 		async joined(thread, memberId, signal) {
-			if (known.has(memberId) || lookingUp.has(memberId)) return;
+			const isKnown = known.some(({ id }) => id === memberId);
+			if (isKnown || lookingUp.has(memberId)) return;
 
 			lookingUp.add(memberId);
 			await lookUp(thread, signal);
 			lookingUp.delete(memberId);
 		},
 		clear() {
-			known.clear();
-			list = [];
+			known = [];
 			lookingUp.clear();
 		},
 	};

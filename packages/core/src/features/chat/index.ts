@@ -75,7 +75,7 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 				.map((message) => toWidgetMessage(current, message))
 				.filter((message) => isShown(current, message)),
 			threadId: thread?.id,
-			members: members.list,
+			members: current.members,
 			selfMemberId: current.selfMemberId,
 			readStates: current.readStates,
 			readUpToSeq: ownReadState?.readUpToSeq ?? 0,

@@ -7,7 +7,7 @@ import type { WidgetMessage } from './message';
 export interface ChatState {
 	messages: readonly WidgetMessage[];
 	threadId: string | undefined;
-	// everyone seen in the thread, also those who left
+	// who is in the thread, and those who left since it was loaded
 	members: readonly ThreadMemberModel[];
 	// the guest's or customer's own member id
 	selfMemberId: string | undefined;
