@@ -1,5 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { resolveLanguage, toLanguage } from './languages';
+import { resolveLanguage, toLanguage } from '../languages';
 
 const setBrowserLanguage = (language: string) => {
 	vi.spyOn(navigator, 'language', 'get').mockReturnValue(language);

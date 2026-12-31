@@ -24,7 +24,7 @@ the fonts load from the `fonts/` folder next to it, so nothing else is needed.
 
 			widget.ready.catch((error) => console.error('Chat is unavailable:', error.code));
 
-			widget.element.addEventListener(WebitelWebWidgetEvent.UNREAD, (event) => {
+			widget.element.addEventListener(WebitelWebWidgetEvent.Unread, (event) => {
 				document.title = event.detail.count ? `(${event.detail.count}) My site` : 'My site';
 			});
 		</script>

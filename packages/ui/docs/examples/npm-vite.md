@@ -28,7 +28,7 @@ widget.ready.catch((error) => console.error('Chat is unavailable:', error.code))
 // the site's own "Chat with us" button
 document.querySelector('#chat-button')?.addEventListener('click', () => widget.toggle());
 
-widget.element.addEventListener(WebitelWebWidgetEvent.UNREAD, (event) => {
+widget.element.addEventListener(WebitelWebWidgetEvent.Unread, (event) => {
 	document.querySelector('#chat-badge')!.textContent = String(event.detail.count || '');
 });
 ```

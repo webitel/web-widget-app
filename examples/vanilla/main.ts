@@ -1,4 +1,9 @@
 import { createClient } from '@webitel/web-widget-core';
+import {
+	defineWebitelWebWidget,
+	type WebitelWebWidgetElement,
+	WebitelWebWidgetEvent,
+} from '@webitel/web-widget-ui';
 import { startMockServer } from '../../mocks/browser';
 import { MOCK_BASE_URL } from '../../mocks/handlers';
 import { type DebugChatElement, defineDebugChat } from './debug-chat';
@@ -22,5 +27,17 @@ void client.variables.set({
 defineDebugChat();
 const chat = document.querySelector<DebugChatElement>('#chat');
 if (chat) chat.client = client;
+
+// [Claude] The real widget, on the same client as the debug window: both show one conversation. Its DOM events are logged to the console.
+defineWebitelWebWidget();
+const widget = document.querySelector<WebitelWebWidgetElement>('#widget');
+if (widget) {
+	widget.client = client;
+	for (const name of Object.values(WebitelWebWidgetEvent)) {
+		widget.addEventListener(name, (event) =>
+			console.info(`widget: ${name}`, event.detail),
+		);
+	}
+}
 
 client.connect().catch((error) => console.error(error));

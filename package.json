@@ -15,6 +15,7 @@
 		"lint:fix": "biome check --write .",
 		"lint:package": "npm run lint:package --workspaces",
 		"dev:example": "vite examples/vanilla",
+		"dev:example:dist": "npm run build -w @webitel/web-widget-ui && vite examples/vanilla --mode dist",
 		"lint:ci": "biome ci . --reporter=github",
 		"prepare": "husky || true"
 	},

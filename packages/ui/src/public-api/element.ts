@@ -2,10 +2,12 @@ import type { WebWidgetClient } from '@webitel/web-widget-core';
 import { defineCustomElement } from 'vue';
 import { installUi } from '../app/install-ui';
 import TheApp from '../app/the-app.vue';
+import type { WebitelWebWidgetEventMap } from './events';
 
 export const WEBITEL_WEB_WIDGET_TAG = 'webitel-web-widget';
 
 export type WebitelWebWidgetProps = {
+	/** The core client the widget shows. Can be set, replaced or cleared at any time: the widget stops following the old client and switches to the new one. `init()` sets it; sites with their own client set it themselves. */
 	client: WebWidgetClient | null;
 	/** Interface language (`uk`, `en`, `ru`, `es`, `kz`, `pl`, `ro`, `uz`, `vi`). Without it: the page's `<html lang>`, then the browser's language, then English. Also settable as the `language` attribute. */
 	language: string | null;
@@ -23,9 +25,38 @@ export type WebitelWebWidgetMethods = {
 };
 
 // [Claude] Public types stay free of Vue's, because Vue is bundled and sites using the npm package don't have it installed.
-export type WebitelWebWidgetElement = HTMLElement &
-	WebitelWebWidgetProps &
-	WebitelWebWidgetMethods;
+export interface WebitelWebWidgetElement
+	extends HTMLElement,
+		WebitelWebWidgetProps,
+		WebitelWebWidgetMethods {
+	// [Claude] The widget's own events first, with their `detail` (WebitelWebWidgetEventMap), the same way the DOM types its elements' events; `close` then is the widget's, not <dialog>'s. Any other event name falls through to the usual signature.
+	addEventListener<K extends keyof WebitelWebWidgetEventMap>(
+		type: K,
+		listener: (
+			this: WebitelWebWidgetElement,
+			event: CustomEvent<WebitelWebWidgetEventMap[K]>,
+		) => void,
+		options?: boolean | AddEventListenerOptions,
+	): void;
+	addEventListener(
+		type: string,
+		listener: EventListenerOrEventListenerObject,
+		options?: boolean | AddEventListenerOptions,
+	): void;
+	removeEventListener<K extends keyof WebitelWebWidgetEventMap>(
+		type: K,
+		listener: (
+			this: WebitelWebWidgetElement,
+			event: CustomEvent<WebitelWebWidgetEventMap[K]>,
+		) => void,
+		options?: boolean | EventListenerOptions,
+	): void;
+	removeEventListener(
+		type: string,
+		listener: EventListenerOrEventListenerObject,
+		options?: boolean | EventListenerOptions,
+	): void;
+}
 
 // [Claude] Vue's custom element instead of a hand-written one: it adds every component's styles (compiled in custom-element mode, see vite.config.ts) into the shadow root, including components that load later. Vue adds the root component's exposed methods (open/close/toggle) to the element when it mounts; its types don't describe that, hence the assertion.
 export const WebitelWebWidgetElement = defineCustomElement(TheApp, {

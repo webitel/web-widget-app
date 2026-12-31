@@ -43,7 +43,7 @@ One call creates a guest client, adds `<webitel-web-widget>` to the page and con
 
 ```html
 <script type="module">
-	import { init } from 'https://cdn.example.com/webitel-web-widget/webitel-web-widget.js';
+	import { init, WebitelWebWidgetEvent } from 'https://cdn.example.com/webitel-web-widget/webitel-web-widget.js';
 
 	const widget = init({
 		// what goes to core's client
@@ -62,7 +62,7 @@ One call creates a guest client, adds `<webitel-web-widget>` to the page and con
 
 	widget.ready.catch((error) => console.error(error.code));
 	document.querySelector('#chat-button').onclick = () => widget.toggle();
-	widget.element.addEventListener('unread', (event) => {
+	widget.element.addEventListener(WebitelWebWidgetEvent.Unread, (event) => {
 		badge.textContent = event.detail.count;
 	});
 </script>
@@ -78,7 +78,7 @@ One call creates a guest client, adds `<webitel-web-widget>` to the page and con
 | event `unread` | `detail.count`: unread messages changed |
 | event `message` | `detail.message`: a new message |
 
-Events are standard DOM events that bubble out of the shadow root, so they can be listened to on the element, a parent or `document`.
+Events are standard DOM events that bubble out of the shadow root, so they can be listened to on the element, a parent or `document`. Their names are also exported as `WebitelWebWidgetEvent` (`WebitelWebWidgetEvent.Unread` is `'unread'`); plain strings work the same.
 
 ### Fonts
 
@@ -105,6 +105,8 @@ npm run dev:example
 Both packages share one version. Build order follows `workspaces` in `package.json`: core first, then ui.
 
 `npm run dev:example` opens a test page backed by [MSW](https://mswjs.io) mocks of the IM API and the `/ws/im` socket (`mocks/`). The same handlers work in Node through `msw/node`. From the console, `mockServer.operatorSays('text')` sends an operator message and `mockServer.dropConnection()` drops the socket to check reconnect and catch-up. MSW needs Service Worker support, so open the page in a regular browser.
+
+`npm run dev:example:dist` builds the ui package and opens the same page on the built site script (`packages/ui/dist/script`), the way QA and customers get the widget: use it to check that the build behaves like the sources.
 
 A pre-commit hook (husky + lint-staged) runs `biome check --write` on staged files.
 

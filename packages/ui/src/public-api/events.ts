@@ -1,31 +1,41 @@
-import type { Message, WebWidgetClient } from '@webitel/web-widget-core';
-import { type Ref, useHost, watch } from 'vue';
+import type { Message } from '@webitel/web-widget-core';
+import { onScopeDispose, type Ref, useHost, watch } from 'vue';
+import type { WidgetClientState } from '../composables/widget-client';
 
-/** DOM events `<webitel-web-widget>` dispatches; `detail` of each. */
-export type WebitelWebWidgetEventMap = {
+/** Names of the DOM events `<webitel-web-widget>` dispatches. */
+export const WebitelWebWidgetEvent = {
 	/** The chat window was shown. */
-	open: undefined;
+	Open: 'open',
 	/** The chat window was hidden. */
-	close: undefined;
+	Close: 'close',
 	/** The unread count changed, e.g. for a counter on the site's own button. */
-	unread: {
+	Unread: 'unread',
+	/** A new message arrived or was sent. */
+	Message: 'message',
+} as const;
+
+export type WebitelWebWidgetEvent =
+	(typeof WebitelWebWidgetEvent)[keyof typeof WebitelWebWidgetEvent];
+
+/** `detail` of each DOM event `<webitel-web-widget>` dispatches. */
+export type WebitelWebWidgetEventMap = {
+	[WebitelWebWidgetEvent.Open]: undefined;
+	[WebitelWebWidgetEvent.Close]: undefined;
+	[WebitelWebWidgetEvent.Unread]: {
 		count: number;
 	};
-	/** A new message arrived or was sent. */
-	message: {
+	[WebitelWebWidgetEvent.Message]: {
 		message: Message;
 	};
 };
 
 // [Claude] Standard DOM events from the host element, so any framework on the site can listen. `composed` lets them cross the shadow boundary, `bubbles` lets a listener sit on a parent.
 export const useHostEvents = ({
-	client,
+	clientState,
 	isOpen,
-	unreadCount,
 }: {
-	client: Readonly<Ref<WebWidgetClient | null>>;
+	clientState: WidgetClientState;
 	isOpen: Readonly<Ref<boolean>>;
-	unreadCount: Readonly<Ref<number>>;
 }): void => {
 	const host = useHost();
 
@@ -43,30 +53,24 @@ export const useHostEvents = ({
 	};
 
 	watch(isOpen, (open) => {
-		dispatch(open ? 'open' : 'close', undefined);
+		dispatch(
+			open ? WebitelWebWidgetEvent.Open : WebitelWebWidgetEvent.Close,
+			undefined,
+		);
 	});
 
-	watch(unreadCount, (count) => {
-		dispatch('unread', {
+	watch(clientState.unreadCount, (count) => {
+		dispatch(WebitelWebWidgetEvent.Unread, {
 			count,
 		});
 	});
 
-	watch(
-		client,
-		(current, _previous, onCleanup) => {
-			if (!current) {
-				return;
-			}
-			const stop = current.on('message', (message) => {
-				dispatch('message', {
-					message,
-				});
+	// [Claude] Through the client state, which follows whichever client is set (composables/widget-client.ts), so a swapped client needs nothing here.
+	onScopeDispose(
+		clientState.onMessage((message) => {
+			dispatch(WebitelWebWidgetEvent.Message, {
+				message,
 			});
-			onCleanup(stop);
-		},
-		{
-			immediate: true,
-		},
+		}),
 	);
 };

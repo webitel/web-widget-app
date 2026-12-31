@@ -24,7 +24,7 @@ chat.client = client;
 chat.language = 'uk';
 document.body.append(chat);
 
-chat.addEventListener(WebitelWebWidgetEvent.OPEN, () => console.log('chat opened'));
+chat.addEventListener(WebitelWebWidgetEvent.Open, () => console.log('chat opened'));
 
 // the element doesn't connect on its own: the site decides when
 await client.connect();
