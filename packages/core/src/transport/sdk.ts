@@ -40,14 +40,12 @@ export function createSdk(options: SdkOptions): Sdk {
 		baseUrl: options.baseUrl,
 		mediaUrl: options.mediaUrl,
 		accessToken: () => options.token.getToken(),
+		clientId: options.clientId,
+		headers: () => ({
+			'X-Webitel-Device': options.deviceId(),
+		}),
 	});
 	const axios = config.axiosInstance;
-
-	axios.interceptors.request.use((request) => {
-		request.headers['X-Webitel-Client'] = options.clientId;
-		request.headers['X-Webitel-Device'] = options.deviceId();
-		return request;
-	});
 
 	axios.interceptors.response.use(undefined, async (error) => {
 		if (!isFirstUnauthorized(error)) {

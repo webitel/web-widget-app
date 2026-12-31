@@ -1,4 +1,5 @@
 import { createAuthApi } from './api/auth';
+import { createLinkGuest } from './api/link';
 import { createTokenSource } from './auth';
 import { createChatFeature } from './features/chat';
 import type { FeatureContext } from './features/types';
@@ -64,6 +65,12 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		captcha: options.captcha,
 	});
 
+	const linkGuest = createLinkGuest({
+		baseUrl: options.baseUrl,
+		clientId: options.channelId,
+		deviceId: () => getDeviceId(storage),
+	});
+
 	const session = createSession(
 		async () => (await sdk.account.getAccount()).contact,
 	);
@@ -71,8 +78,10 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 	const socket = createSocket({
 		baseUrl: options.baseUrl,
 		url: options.socketUrl,
+		clientId: options.channelId,
 		token: tokens,
 		serviceConfig: sdk.config,
+		onIdentityLinked: () => tokens.guestLinked(),
 		onUnknown: (name, payload) =>
 			emitter.emit('unknown', {
 				name,
@@ -107,6 +116,22 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 		emitter.emit('reset', undefined);
 	};
 	tabs.onReset(resetLocal);
+
+	const switchToCustomer = async () => {
+		chat.reset();
+		store.setState(() => initialChatState);
+		const isStopped =
+			connectionState === ConnectionState.Idle ||
+			connectionState === ConnectionState.Disconnected;
+		// the next connect() takes the customer's token
+		if (isStopped) return;
+		socket.restart();
+		await socket.connect();
+		await chat.load();
+	};
+	tabs.onLogin(() => {
+		switchToCustomer().catch(ctx.report);
+	});
 
 	return {
 		get connectionState() {
@@ -143,6 +168,18 @@ export function createClient(options: ClientOptions): WebWidgetClient {
 			socket.disconnect();
 			tokens.stop();
 		},
+		login: withWidgetErrors(async (token) => {
+			const isOtherCustomer = await tokens.login(token, (guest) =>
+				linkGuest(token, guest),
+			);
+			if (isOtherCustomer) {
+				tabs.announceLogin();
+				await switchToCustomer();
+			} else if (connectionState === ConnectionState.Connected) {
+				// loads only a chat that failed to load before
+				await chat.load();
+			}
+		}),
 		destroy() {
 			socket.disconnect();
 			tokens.stop();

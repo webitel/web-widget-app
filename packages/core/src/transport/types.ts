@@ -10,8 +10,10 @@ export interface TokenProvider {
 export interface SocketOptions {
 	baseUrl: string;
 	url?: string | undefined;
+	clientId: string;
 	token: TokenProvider;
 	serviceConfig: ServiceConfig;
+	onIdentityLinked: () => void;
 	onUnknown: (name: string, payload: unknown) => void;
 	onStateChange: (state: ConnectionState) => void;
 	onError: (error: WidgetError) => void;
