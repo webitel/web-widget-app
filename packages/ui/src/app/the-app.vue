@@ -1,11 +1,16 @@
 <template>
   <div class="webitel-web-widget">
     <!-- [Claude] Mounted on the first open and kept afterwards, so reopening is instant and the window keeps its state. Rises from the launcher's corner when it opens and sinks back when it closes. -->
-    <transition name="widget-window">
+    <transition
+      name="widget-window"
+      @after-leave="onWindowHidden"
+      @leave-cancelled="onWindowHidden"
+    >
       <widget-window
         v-if="isWindowInitialized"
         v-show="isOpen"
         @close="close"
+        @ready="onWindowReady"
       />
     </transition>
     <widget-launcher
@@ -20,12 +25,14 @@
 import type { WebWidgetClient } from '@webitel/web-widget-core';
 import {
 	defineAsyncComponent,
+	nextTick,
 	type PropType,
 	ref,
 	toRef,
 	useShadowRoot,
 } from 'vue';
 import { provideWidgetClient } from '../composables/widget-client';
+import { useHostEvents } from '../public-api/events';
 import { setupShadowRoot } from '../shadow';
 import WidgetLauncher from './widget-launcher.vue';
 
@@ -37,29 +44,85 @@ const props = defineProps({
 		type: Object as PropType<WebWidgetClient | null>,
 		default: null,
 	},
+	/** Webitel's fonts, loaded by the site script only (npm: the site's `fonts.css` import). `false`: none is declared or downloaded, and text uses the browser's default sans-serif. */
+	loadWebitelFonts: {
+		// [Claude] Boolean when set as a property; from the `load-webitel-fonts` attribute it arrives as text, where "false" would otherwise read as true.
+		type: [
+			Boolean,
+			String,
+		] as PropType<boolean | string>,
+		default: true,
+	},
 });
 
 // [Claude] Runs before any child renders, so ui-sdk styles, PrimeVue's theme and its overlays already target this element's shadow root.
 const shadowRoot = useShadowRoot();
 if (shadowRoot) {
-	setupShadowRoot(shadowRoot);
+	setupShadowRoot(shadowRoot, {
+		loadWebitelFonts:
+			props.loadWebitelFonts !== false && props.loadWebitelFonts !== 'false',
+	});
 }
 
-const { unreadCount } = provideWidgetClient(toRef(props, 'client'));
+const clientRef = toRef(props, 'client');
+const { unreadCount } = provideWidgetClient(clientRef);
 
 const isOpen = ref(false);
 const isWindowInitialized = ref(false);
 
-const toggle = () => {
-	isOpen.value = !isOpen.value;
-	if (isOpen.value) {
-		isWindowInitialized.value = true;
-	}
+// [Claude] open/close/toggle return promises: the window's code downloads on the first open, and closing ends with an animation, so a site can wait for either before doing something with the window.
+let isWindowReady = false;
+let windowReady: Promise<void> | undefined;
+let resolveWindowReady = () => {};
+let resolveWindowHidden = () => {};
+
+const onWindowReady = () => {
+	isWindowReady = true;
+	resolveWindowReady();
 };
 
-const close = () => {
-	isOpen.value = false;
+const onWindowHidden = () => {
+	resolveWindowHidden();
 };
+
+const open = async (): Promise<void> => {
+	windowReady ??= new Promise((resolve) => {
+		resolveWindowReady = resolve;
+	});
+	isOpen.value = true;
+	isWindowInitialized.value = true;
+	await windowReady;
+	await nextTick();
+};
+
+const close = async (): Promise<void> => {
+	if (!isOpen.value) {
+		return;
+	}
+	// [Claude] A window that hasn't rendered yet has nothing to animate away.
+	const hidden = isWindowReady
+		? new Promise<void>((resolve) => {
+				resolveWindowHidden = resolve;
+			})
+		: nextTick();
+	isOpen.value = false;
+	await hidden;
+};
+
+const toggle = (): Promise<void> => (isOpen.value ? close() : open());
+
+useHostEvents({
+	client: clientRef,
+	isOpen,
+	unreadCount,
+});
+
+// [Claude] Vue puts exposed members on the element itself: `document.querySelector('webitel-web-widget').open()`.
+defineExpose({
+	open,
+	close,
+	toggle,
+});
 </script>
 
 <style src="../css/theme.css"></style>

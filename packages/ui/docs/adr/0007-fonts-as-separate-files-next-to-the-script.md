@@ -50,11 +50,15 @@ Accepted. Approach discussed with the team lead.
   - **dev server**: served from `node_modules` at `/@webitel-web-widget-fonts/`.
 - `@font-face` rules go on the page, not in the shadow root, where browsers
   don't reliably load them.
-- A site using the script can turn the fonts off with `init({ loadFonts: false })`
-  ([0009](0009-public-api.md)): the script then declares nothing, no font file
+- A site using the script can turn the fonts off with `init({ ui: { loadWebitelFonts: false } })`,
+  or `load-webitel-fonts="false"` on its own `<webitel-web-widget>`
+  ([0009](0009-public-api.md)): the element then declares nothing, no font file
   is requested, and text uses the browser's default sans-serif. This needs no
   second build: the font files are never part of the JS bundle, the script
   only declares them on the page at runtime, so the option simply skips that.
+  With the npm package the option does nothing: the site's import of
+  `fonts.css` (or its absence) decides, since only the site's bundler can put
+  the files on the site's domain.
 
 ## Alternatives
 
@@ -80,5 +84,5 @@ Accepted. Approach discussed with the team lead.
   cyrillic-ext, Romanian ă in both latin-ext and vietnamese), so such text
   downloads both files.
 - npm users who skip the `fonts.css` import, and script users who pass
-  `loadFonts: false`, get the browser's default sans-serif font.
+  `loadWebitelFonts: false`, get the browser's default sans-serif font.
 - The npm package carries the font files twice (once per build), ~250 KB each.

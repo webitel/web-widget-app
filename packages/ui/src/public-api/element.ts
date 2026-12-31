@@ -1,0 +1,39 @@
+import type { WebWidgetClient } from '@webitel/web-widget-core';
+import { defineCustomElement } from 'vue';
+import { installUi } from '../app/install-ui';
+import TheApp from '../app/the-app.vue';
+
+export const WEBITEL_WEB_WIDGET_TAG = 'webitel-web-widget';
+
+export type WebitelWebWidgetProps = {
+	client: WebWidgetClient | null;
+	/** Webitel's fonts (Montserrat, Work Sans), loaded by the site script only; with the npm package the site imports `@webitel/web-widget-ui/fonts.css`, or doesn't. `false`: none is declared or downloaded, and text uses the browser's default sans-serif. Default `true`. Also settable as the `load-webitel-fonts` attribute (`load-webitel-fonts="false"`). Read when the element is added to the page. */
+	loadWebitelFonts: boolean;
+};
+
+export type WebitelWebWidgetMethods = {
+	/** Shows the chat window. Resolves once it has rendered: the first time, its code downloads first. */
+	open(): Promise<void>;
+	/** Hides the chat window. Resolves once it is hidden, after its closing animation. */
+	close(): Promise<void>;
+	/** `open()` or `close()`, whichever applies. */
+	toggle(): Promise<void>;
+};
+
+// [Claude] Public types stay free of Vue's, because Vue is bundled and sites using the npm package don't have it installed.
+export type WebitelWebWidgetElement = HTMLElement &
+	WebitelWebWidgetProps &
+	WebitelWebWidgetMethods;
+
+// [Claude] Vue's custom element instead of a hand-written one: it adds every component's styles (compiled in custom-element mode, see vite.config.ts) into the shadow root, including components that load later. Vue adds the root component's exposed methods (open/close/toggle) to the element when it mounts; its types don't describe that, hence the assertion.
+export const WebitelWebWidgetElement = defineCustomElement(TheApp, {
+	configureApp: installUi,
+}) as unknown as new () => WebitelWebWidgetElement;
+
+export function defineWebitelWebWidget(
+	tagName: string = WEBITEL_WEB_WIDGET_TAG,
+): void {
+	if (!customElements.get(tagName)) {
+		customElements.define(tagName, class extends WebitelWebWidgetElement {});
+	}
+}
