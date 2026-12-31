@@ -244,16 +244,24 @@ describe('client on the mocks', () => {
 		[
 			413,
 			WidgetErrorCode.FileTooLarge,
+			'file_too_large',
 		],
 		[
 			422,
 			WidgetErrorCode.ForbiddenFile,
+			'file_rejected',
+		],
+		[
+			403,
+			WidgetErrorCode.ForbiddenFile,
+			'file_rejected',
 		],
 		[
 			500,
 			WidgetErrorCode.UploadFailed,
+			'upload_failed',
 		],
-	])('turns an upload answered with %i into %s', async (status, code) => {
+	])('turns an upload answered with %i into %s', async (status, code, failure) => {
 		const client = await startChat();
 		answerWith('put', '/im/media', status);
 
@@ -275,15 +283,15 @@ describe('client on the mocks', () => {
 		expect(client.getSnapshot().messages.at(-1)).toMatchObject({
 			status: 'failed',
 			failure: {
-				code: status === 413 ? 'file_too_large' : 'send_failed',
+				code: failure,
 			},
 		});
 		expect(requests('DELETE', '/im/media')).toHaveLength(0);
 	});
 
-	it('gives a send with files that failed after the upload the upload code', async () => {
+	it('does not blame the files when only the send after the upload fails', async () => {
 		const client = await startChat();
-		answerWith('post', '/v1/messages/document', 500);
+		answerWith('post', '/v1/messages/document', 403);
 
 		const error = await client.messages
 			.send({
@@ -296,8 +304,8 @@ describe('client on the mocks', () => {
 
 		expect(requests('PUT', '/im/media')).toHaveLength(1);
 		expect(error).toMatchObject({
-			code: WidgetErrorCode.UploadFailed,
-			status: 500,
+			code: WidgetErrorCode.Forbidden,
+			status: 403,
 		});
 	});
 

@@ -1,4 +1,5 @@
 import {
+	type ChatsSocketClientEventPayloadMap,
 	type ChatsSocketConnection,
 	ChatsSocketConnectionStatus,
 	ChatsSocketMessage,
@@ -15,10 +16,8 @@ const DisconnectStatus = {
 	IdentityLinked: 'IDENTITY_LINKED',
 } as const;
 
-interface DisconnectedPayload {
-	code?: number;
-	status?: string;
-}
+type DisconnectedPayload =
+	ChatsSocketClientEventPayloadMap[typeof ChatsSocketMessage.Disconnected];
 
 // events the core, the timeline and typing follow; the rest go out as `unknown`
 const handledEvents = new Set<string>([

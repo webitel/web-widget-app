@@ -16,6 +16,8 @@ export function countUnread(state: ChatState): number {
 		(message) =>
 			message.author !== 'self' &&
 			message.author !== 'system' &&
+			// its seq counts in the earlier chat it was merged from
+			!message.originThreadId &&
 			message.seq !== undefined &&
 			message.seq > state.readUpToSeq,
 	).length;
