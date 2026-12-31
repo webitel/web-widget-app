@@ -3,6 +3,7 @@ import { toRequestError, WidgetError } from '../shared/errors';
 import { readNumber } from '../shared/read';
 import { withTimeout } from '../shared/timeout';
 import { WidgetErrorCode } from '../shared/types';
+import { widgetHeaders } from '../shared/widget-headers';
 import type { CaptchaOptions } from '../types/auth';
 import type {
 	AuthApiOptions,
@@ -25,10 +26,7 @@ export function createAuthApi({
 	// issueToken goes past the sdk's axios instance and its interceptor,
 	// so the widget's headers are given here
 	const tokenHeaders = async (): Promise<Record<string, string>> => {
-		const headers: Record<string, string> = {
-			'X-Webitel-Client': clientId,
-			'X-Webitel-Device': deviceId(),
-		};
+		const headers = widgetHeaders(clientId, deviceId());
 		if (captcha) {
 			const header = captcha.header ?? 'X-Webitel-Captcha';
 			headers[header] = await captchaToken(captcha);

@@ -18,6 +18,7 @@ import {
 	operatorLeaves,
 	resetMockServer,
 } from '../../../mocks/handlers';
+import { mockJwt } from '../../../mocks/jwt';
 import { createClient } from './client';
 import { WidgetError } from './shared/errors';
 import { WidgetErrorCode } from './shared/types';
@@ -80,14 +81,14 @@ function createMemoryStorage(): KeyValueStorage {
 	};
 }
 
-function openClient(captchaToken?: string) {
+function openClient(captchaToken?: string, storage = createMemoryStorage()) {
 	const client = createClient({
 		baseUrl: MOCK_BASE_URL,
 		channelId: 'test-channel',
 		auth: {
 			issuer: 'https://test.webitel.local',
 		},
-		storage: createMemoryStorage(),
+		storage,
 		...(captchaToken && {
 			captcha: {
 				provider: {
@@ -243,16 +244,24 @@ describe('client on the mocks', () => {
 		[
 			413,
 			WidgetErrorCode.FileTooLarge,
+			'file_too_large',
 		],
 		[
 			422,
 			WidgetErrorCode.ForbiddenFile,
+			'file_rejected',
+		],
+		[
+			403,
+			WidgetErrorCode.ForbiddenFile,
+			'file_rejected',
 		],
 		[
 			500,
 			WidgetErrorCode.UploadFailed,
+			'upload_failed',
 		],
-	])('turns an upload answered with %i into %s', async (status, code) => {
+	])('turns an upload answered with %i into %s', async (status, code, failure) => {
 		const client = await startChat();
 		answerWith('put', '/im/media', status);
 
@@ -274,15 +283,15 @@ describe('client on the mocks', () => {
 		expect(client.getSnapshot().messages.at(-1)).toMatchObject({
 			status: 'failed',
 			failure: {
-				code: status === 413 ? 'file_too_large' : 'send_failed',
+				code: failure,
 			},
 		});
 		expect(requests('DELETE', '/im/media')).toHaveLength(0);
 	});
 
-	it('gives a send with files that failed after the upload the upload code', async () => {
+	it('does not blame the files when only the send after the upload fails', async () => {
 		const client = await startChat();
-		answerWith('post', '/v1/messages/document', 500);
+		answerWith('post', '/v1/messages/document', 403);
 
 		const error = await client.messages
 			.send({
@@ -295,8 +304,8 @@ describe('client on the mocks', () => {
 
 		expect(requests('PUT', '/im/media')).toHaveLength(1);
 		expect(error).toMatchObject({
-			code: WidgetErrorCode.UploadFailed,
-			status: 500,
+			code: WidgetErrorCode.Forbidden,
+			status: 403,
 		});
 	});
 
@@ -532,6 +541,46 @@ describe('client on the mocks', () => {
 		await new Promise((resolve) => setTimeout(resolve, 300));
 
 		expect(fetched()).toBe(before + 1);
+	});
+
+	it('gives the members, the own member id and the read states of the thread', async () => {
+		const client = openClient();
+		await client.connect();
+		expect(client.getSnapshot()).toMatchObject({
+			members: [],
+			selfMemberId: undefined,
+			readStates: {},
+		});
+
+		await client.messages.send({
+			body: 'Hello',
+		});
+		const memberIds = () => client.getSnapshot().members.map(({ id }) => id);
+		await waitFor(() => memberIds().includes('member-operator'));
+		expect(memberIds()).toEqual([
+			'member-client',
+			'member-operator',
+		]);
+		expect(client.getSnapshot().selfMemberId).toBe('member-client');
+
+		const { members } = client.getSnapshot();
+		// the mock operator reads the message
+		await waitFor(
+			() =>
+				client.getSnapshot().readStates['member-operator']?.readUpToSeq === 1,
+		);
+		expect(client.getSnapshot().members).toBe(members);
+
+		operatorLeaves();
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect(memberIds()).toContain('member-operator');
+
+		client.reset();
+		expect(client.getSnapshot()).toMatchObject({
+			members: [],
+			selfMemberId: undefined,
+			readStates: {},
+		});
 	});
 
 	it('sends typing only once the thread exists', async () => {
@@ -857,5 +906,222 @@ describe('client on the mocks', () => {
 
 		expect(errors).toHaveLength(1);
 		expect(errors[0]).toBeInstanceOf(WidgetError);
+	});
+
+	describe('login', () => {
+		const JWT = 'customer-jwt';
+
+		it('links the guest and goes on as the customer in the same thread', async () => {
+			const client = await startChat();
+			await waitFor(() => client.getSnapshot().messages[0]?.seq !== undefined);
+			const errors: unknown[] = [];
+			client.on('error', (error) => errors.push(error));
+
+			await client.login(JWT);
+
+			const [link] = requests('POST', '/v1/account/link');
+			const [token] = requests('POST', '/v1/auth/token');
+			expect(link?.headers.get('X-Webitel-Access')).toBe(JWT);
+			expect(link?.headers.get('X-Webitel-Client')).toBe('test-channel');
+			expect(link?.headers.get('X-Webitel-Device')).toBe(
+				token?.headers.get('X-Webitel-Device'),
+			);
+			expect(JSON.parse(link?.body ?? '{}')).toEqual({
+				guest_access_token: 'mock-access-1',
+			});
+
+			await waitFor(() => client.connectionState === 'connected');
+			expect(client.getSnapshot().threadId).toBe('thread-1');
+			expect(
+				requests('GET', '/v1/threads').at(-1)?.headers.get('X-Webitel-Access'),
+			).toBe(JWT);
+
+			await client.messages.send({
+				body: 'As the customer',
+			});
+			expect(
+				requests('POST', '/v1/messages/text')
+					.at(-1)
+					?.headers.get('X-Webitel-Access'),
+			).toBe(JWT);
+			expect(requests('POST', '/v1/auth/token')).toHaveLength(1);
+			expect(errors).toEqual([]);
+		});
+
+		it('moves another tab of the guest over to the customer', async () => {
+			const storage = createMemoryStorage();
+			const first = openClient(undefined, storage);
+			await first.connect();
+			await first.messages.send({
+				body: 'Hello',
+			});
+			const second = openClient(undefined, storage);
+			await second.connect();
+			await waitFor(() => second.getSnapshot().threadId === 'thread-1');
+
+			await first.login(JWT);
+
+			await waitFor(
+				() =>
+					second.connectionState === 'connected' &&
+					second.getSnapshot().threadId === 'thread-1',
+			);
+			await second.messages.send({
+				body: 'From the other tab',
+			});
+			expect(
+				requests('POST', '/v1/messages/text')
+					.at(-1)
+					?.headers.get('X-Webitel-Access'),
+			).toBe(JWT);
+			expect(requests('POST', '/v1/auth/token')).toHaveLength(1);
+		});
+
+		it('logs in while the chat is still loading', async () => {
+			const storage = createMemoryStorage();
+			const first = openClient(undefined, storage);
+			await first.connect();
+			await first.messages.send({
+				body: 'Hello',
+			});
+			const second = openClient(undefined, storage);
+
+			const connecting = second.connect();
+			await second.login(JWT);
+			await connecting;
+
+			await waitFor(
+				() =>
+					second.connectionState === 'connected' &&
+					second.getSnapshot().messages.length > 0,
+			);
+			expect(second.getSnapshot().threadId).toBe('thread-1');
+			expect(
+				second
+					.getSnapshot()
+					.messages.filter((message) => message.body === 'Hello'),
+			).toHaveLength(1);
+		});
+
+		it('keeps the chat on a fresh token of the same customer', async () => {
+			const client = await startChat();
+			await client.login(mockJwt('alice', 1));
+			await waitFor(() => client.connectionState === 'connected');
+			const loads = requests('GET', '/v1/threads').length;
+
+			await client.login(mockJwt('alice', 2));
+			await client.messages.send({
+				body: 'With the fresh token',
+			});
+
+			expect(requests('GET', '/v1/threads')).toHaveLength(loads);
+			expect(client.connectionState).toBe('connected');
+			expect(
+				requests('POST', '/v1/messages/text')
+					.at(-1)
+					?.headers.get('X-Webitel-Access'),
+			).toBe(mockJwt('alice', 2));
+		});
+
+		it('loads the chat on the next login when it failed to load', async () => {
+			const client = await startChat();
+			server.use(
+				http.get(
+					`${MOCK_BASE_URL}/v1/threads`,
+					() =>
+						new HttpResponse(null, {
+							status: 500,
+						}),
+					{
+						once: true,
+					},
+				),
+			);
+			const error = await client.login(JWT).catch((cause: unknown) => cause);
+			expect(error).toMatchObject({
+				code: WidgetErrorCode.Server,
+			});
+			expect(client.getSnapshot().messages).toEqual([]);
+
+			await client.login(JWT);
+
+			expect(client.getSnapshot().threadId).toBe('thread-1');
+			expect(client.getSnapshot().messages.length).toBeGreaterThan(0);
+			expect(requests('POST', '/v1/account/link')).toHaveLength(1);
+		});
+
+		it("loads another customer's chat", async () => {
+			const client = await startChat();
+			await client.login(mockJwt('alice', 1));
+			await waitFor(() => client.connectionState === 'connected');
+			const loads = requests('GET', '/v1/threads').length;
+
+			await client.login(mockJwt('bob', 1));
+
+			expect(requests('GET', '/v1/threads')).toHaveLength(loads + 1);
+			expect(
+				requests('GET', '/v1/threads').at(-1)?.headers.get('X-Webitel-Access'),
+			).toBe(mockJwt('bob', 1));
+			expect(requests('POST', '/v1/account/link')).toHaveLength(1);
+		});
+
+		it('skips the link when no guest was created yet', async () => {
+			const client = openClient();
+
+			await client.login(JWT);
+			await client.connect();
+
+			expect(requests('POST', '/v1/account/link')).toHaveLength(0);
+			expect(requests('POST', '/v1/auth/token')).toHaveLength(0);
+			expect(
+				requests('GET', '/v1/threads')[0]?.headers.get('X-Webitel-Access'),
+			).toBe(JWT);
+		});
+
+		it('only replaces the token on a second login', async () => {
+			const client = await startChat();
+			await client.login(JWT);
+
+			await client.login('fresh-customer-jwt');
+			await waitFor(() => client.connectionState === 'connected');
+			await client.messages.send({
+				body: 'With the fresh token',
+			});
+
+			expect(requests('POST', '/v1/account/link')).toHaveLength(1);
+			expect(
+				requests('POST', '/v1/messages/text')
+					.at(-1)
+					?.headers.get('X-Webitel-Access'),
+			).toBe('fresh-customer-jwt');
+		});
+
+		it('stays the guest when the link fails', async () => {
+			const client = await startChat();
+			server.use(
+				http.post(
+					`${MOCK_BASE_URL}/v1/account/link`,
+					() =>
+						new HttpResponse(null, {
+							status: 401,
+						}),
+				),
+			);
+
+			const error = await client.login(JWT).catch((cause: unknown) => cause);
+			await client.messages.send({
+				body: 'Still the guest',
+			});
+
+			expect(error).toMatchObject({
+				code: WidgetErrorCode.Auth,
+				status: 401,
+			});
+			expect(
+				requests('POST', '/v1/messages/text')
+					.at(-1)
+					?.headers.get('X-Webitel-Access'),
+			).toBe('mock-access-1');
+		});
 	});
 });

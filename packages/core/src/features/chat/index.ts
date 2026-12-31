@@ -6,17 +6,16 @@ import {
 	type IThread,
 	type IThreadTimeline,
 	type MessageSendParams,
-	type MessageUploadOptions,
 	type SocketMemberAddedEventPayload,
 	toChatMessage,
 } from '@webitel/chat-web-sdk';
-import { toRequestError, WidgetError } from '../../shared/errors';
+import { WidgetError } from '../../shared/errors';
 import { WidgetErrorCode } from '../../shared/types';
+import { initialChatState } from '../../store/chat';
 import type { MessagesApi } from '../../types/client';
 import type { FeatureContext } from '../types';
 import { createMembers } from './members';
 import { startThread } from './start-thread';
-import { toUploadError } from './upload-error';
 import {
 	findCallback,
 	isShown,
@@ -45,7 +44,7 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 	let lifetime = new AbortController();
 
 	const view = (): MessageView => ({
-		readStates: {},
+		readStates: initialChatState.readStates,
 		...timeline?.getSnapshot(),
 		...(session.self && {
 			self: session.self,
@@ -74,6 +73,9 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 				.map((message) => toWidgetMessage(current, message))
 				.filter((message) => isShown(current, message)),
 			threadId: thread?.id,
+			members: current.members,
+			selfMemberId: current.selfMemberId,
+			readStates: current.readStates,
 			readUpToSeq: ownReadState?.readUpToSeq ?? 0,
 			hasOlder: snapshot?.hasOlder ?? false,
 			loading: snapshot?.loading ?? false,
@@ -133,15 +135,6 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 		return started;
 	};
 
-	// a send with files fails with a code the guest can be told about
-	const withUploadErrors = async (sending: Promise<void>) => {
-		try {
-			await sending;
-		} catch (error) {
-			throw toUploadError(toRequestError(error));
-		}
-	};
-
 	const noThread = () =>
 		new WidgetError(
 			WidgetErrorCode.BadRequest,
@@ -151,15 +144,6 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 	const requireTimeline = () => {
 		if (timeline) return timeline;
 		throw noThread();
-	};
-
-	const sendToThread = (
-		current: IThreadTimeline,
-		params: MessageSendParams,
-		upload?: MessageUploadOptions,
-	) => {
-		const sending = current.send(params, upload);
-		return params.attachments ? withUploadErrors(sending) : sending;
 	};
 
 	const sendFirstMessage = (
@@ -185,13 +169,6 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 			...message,
 			status: 'sending',
 		});
-	};
-
-	const retryInThread = (id: string, upload?: MessageUploadOptions) => {
-		const current = requireTimeline();
-		const message = findMessage(current, id);
-		const retrying = current.retry(id, upload);
-		return hasFiles(message) ? withUploadErrors(retrying) : retrying;
 	};
 
 	const loadThread = async () => {
@@ -241,7 +218,7 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 				// later messages wait for the thread the first one starts
 				if (starting) await starting.catch(() => {});
 				if (signal.aborted) return;
-				if (timeline) return sendToThread(timeline, params, upload);
+				if (timeline) return timeline.send(params, upload);
 				return sendFirstMessage(body, params);
 			},
 			// async: with no thread yet they reject instead of throwing
@@ -249,7 +226,7 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 			sendContact: async (params) => requireTimeline().sendContact(params),
 			async retry(id, upload) {
 				if (first?.id === id) return retryFirstMessage(first);
-				return retryInThread(id, upload);
+				return requireTimeline().retry(id, upload);
 			},
 			edit: async (id, body) => requireTimeline().edit(id, body.trim()),
 			async delete(id) {
@@ -316,9 +293,6 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 		},
 	};
 }
-
-const hasFiles = (message: ChatMessage | undefined) =>
-	Boolean(message?.documents?.length || message?.images?.length);
 
 const findMessage = (timeline: IThreadTimeline, id: string) =>
 	timeline.getSnapshot().messages.find((message) => message.id === id);

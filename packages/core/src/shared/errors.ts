@@ -1,3 +1,5 @@
+import { MessageUploadError } from '@webitel/chat-web-sdk';
+import { readString } from './read';
 import { WidgetErrorCode, type WidgetErrorOptions } from './types';
 
 const userErrors: readonly WidgetErrorCode[] = [
@@ -77,15 +79,17 @@ function codeFromStatus(
 	return fallback;
 }
 
+function codeFromUploadStatus(status: number): WidgetErrorCode {
+	// 422: the domain's file policy, 403: the antivirus
+	if (status === 422 || status === 403) return WidgetErrorCode.ForbiddenFile;
+	if (status === 413) return WidgetErrorCode.FileTooLarge;
+	if (status === 401) return WidgetErrorCode.Auth;
+	if (status === 429) return WidgetErrorCode.RateLimited;
+	return WidgetErrorCode.UploadFailed;
+}
+
 function readReason(details: unknown): string | undefined {
-	if (typeof details !== 'object' || details === null) return undefined;
-	if ('message' in details && typeof details.message === 'string') {
-		return details.message;
-	}
-	if ('detail' in details && typeof details.detail === 'string') {
-		return details.detail;
-	}
-	return undefined;
+	return readString(details, 'message') ?? readString(details, 'detail');
 }
 
 interface RequestError {
@@ -112,6 +116,7 @@ function isRequestError(error: unknown): error is RequestError {
 // A canceled request becomes the reason of the caller's signal, an AbortError
 // like a canceled fetch. An error of anything but a request is left as it is.
 export function toRequestError(error: unknown): unknown {
+	if (error instanceof MessageUploadError) return toUploadError(error.cause);
 	if (!isRequestError(error)) return error;
 	if (error.code === 'ERR_CANCELED') {
 		return error.config?.signal?.reason ?? error;
@@ -125,5 +130,21 @@ export function toRequestError(error: unknown): unknown {
 		error.response.status,
 		error.response.data,
 		WidgetErrorCode.Unknown,
+	);
+}
+
+// a file that did not upload gets a code the guest can be told about
+function toUploadError(cause: unknown): unknown {
+	if (!isRequestError(cause) || !cause.response) return toRequestError(cause);
+
+	const { status, data } = cause.response;
+	return new WidgetError(
+		codeFromUploadStatus(status),
+		`Upload failed with status ${status}`,
+		{
+			status,
+			reason: readReason(data),
+			details: data,
+		},
 	);
 }
