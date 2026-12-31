@@ -14,13 +14,12 @@
       v-if="unreadCount"
       :value="badgeValue"
       class="widget-launcher__badge"
-      severity="error"
     />
   </button>
 </template>
 
 <script setup lang="ts">
-import WtBadge from '@webitel/ui-sdk/components/wt-badge-new/wt-badge.vue';
+import WtBadge from '@webitel/ui-sdk/components/wt-badge/wt-badge.vue';
 import WtIcon from '@webitel/ui-sdk/components/wt-icon/wt-icon.vue';
 import { computed } from 'vue';
 

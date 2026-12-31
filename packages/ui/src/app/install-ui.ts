@@ -4,8 +4,9 @@ import Tooltip from 'primevue/tooltip';
 import type { App } from 'vue';
 import { I18nInjectionKey } from 'vue-i18n';
 import { createWidgetI18n } from '../i18n';
+import icons from './icons';
 
-// [Claude] The widget's i18n, then PrimeVue with the Webitel theme, its English texts (the root component switches them to the widget's language) and the tooltip directive. No components are registered globally: the widget's components import the ui-sdk components they render, and those import their own children.
+// [Claude] The widget's i18n, then PrimeVue with the Webitel theme, its English texts (the root component switches them to the widget's language), the tooltip directive and the widget's icons. No components are registered globally: the widget's components import the ui-sdk components they render, and those import their own children.
 export const installUi = (app: App): void => {
 	const i18n = createWidgetI18n();
 	app.use(i18n);
@@ -15,6 +16,7 @@ export const installUi = (app: App): void => {
 		directives: {
 			tooltip: Tooltip,
 		},
+		icons,
 		locale: en,
 	});
 };
