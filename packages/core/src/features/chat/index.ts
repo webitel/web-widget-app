@@ -12,6 +12,7 @@ import {
 } from '@webitel/chat-web-sdk';
 import { toRequestError, WidgetError } from '../../shared/errors';
 import { WidgetErrorCode } from '../../shared/types';
+import { initialChatState } from '../../store/chat';
 import type { MessagesApi } from '../../types/client';
 import type { FeatureContext } from '../types';
 import { createMembers } from './members';
@@ -45,7 +46,7 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 	let lifetime = new AbortController();
 
 	const view = (): MessageView => ({
-		readStates: {},
+		readStates: initialChatState.readStates,
 		...timeline?.getSnapshot(),
 		...(session.self && {
 			self: session.self,
@@ -74,6 +75,9 @@ export function createChatFeature(ctx: FeatureContext): ChatFeature {
 				.map((message) => toWidgetMessage(current, message))
 				.filter((message) => isShown(current, message)),
 			threadId: thread?.id,
+			members: current.members,
+			selfMemberId: current.selfMemberId,
+			readStates: current.readStates,
 			readUpToSeq: ownReadState?.readUpToSeq ?? 0,
 			hasOlder: snapshot?.hasOlder ?? false,
 			loading: snapshot?.loading ?? false,

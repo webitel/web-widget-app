@@ -43,10 +43,12 @@ describe('members', () => {
 
 		await members.joined(thread, 'ann', signal);
 		expect(report).toHaveBeenCalledWith(failure);
-		expect(members.known.has('ann')).toBe(false);
+		expect(members.known).toEqual([]);
 
 		await members.joined(thread, 'ann', signal);
-		expect(members.known.get('ann')).toBe(ann);
+		expect(members.known).toEqual([
+			ann,
+		]);
 
 		await members.joined(thread, 'ann', signal);
 		expect(fetch).toHaveBeenCalledTimes(2);
@@ -65,6 +67,6 @@ describe('members', () => {
 		members.clear();
 		await joining;
 
-		expect(members.known.size).toBe(0);
+		expect(members.known).toEqual([]);
 	});
 });
