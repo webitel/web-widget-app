@@ -22,7 +22,7 @@ replace or clear it.
 
 ## Decision
 
-- `src/composables/widget-client.ts`: `provideWidgetClient()` in the root
+- `src/app/composables/widget-client.ts`: `provideWidgetClient()` in the root
   component, `useWidgetClient()` in any descendant. It exposes `chat`
   (snapshot), `connectionState`, `unreadCount` (core's `countUnread`) and the
   `client` itself for actions.

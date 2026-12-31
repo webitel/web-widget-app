@@ -26,7 +26,8 @@ that file inside the shadow root, so components render unstyled.
   messengers). Components that belong to the chat keep "chat" in their own
   names. "Web widget" as in the packages (`@webitel/web-widget-*`) and core's
   `WebWidgetClient`, so it isn't mistaken for other Webitel widgets.
-- The element is `defineCustomElement(TheApp, { configureApp: installUi })`.
+- The element is `defineCustomElement(TheApp, { configureApp })` (`src/public-api/element.ts`);
+  `configureApp` (`src/app/configure-app.ts`) sets up the Vue app, like `main.ts` in the other apps.
   In Vue 3.5 it injects each component's styles into the shadow root when the
   component first renders, including components loaded later (async).
 - `@vitejs/plugin-vue` runs with `features.customElement: true`, so every SFC,

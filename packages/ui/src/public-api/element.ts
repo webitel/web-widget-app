@@ -1,6 +1,6 @@
 import type { WebWidgetClient } from '@webitel/web-widget-core';
 import { defineCustomElement } from 'vue';
-import { installUi } from '../app/install-ui';
+import { configureApp } from '../app/configure-app';
 import TheApp from '../app/the-app.vue';
 import type { WebitelWebWidgetEventMap } from './events';
 
@@ -60,7 +60,7 @@ export interface WebitelWebWidgetElement
 
 // [Claude] Vue's custom element instead of a hand-written one: it adds every component's styles (compiled in custom-element mode, see vite.config.ts) into the shadow root, including components that load later. Vue adds the root component's exposed methods (open/close/toggle) to the element when it mounts; its types don't describe that, hence the assertion.
 export const WebitelWebWidgetElement = defineCustomElement(TheApp, {
-	configureApp: installUi,
+	configureApp,
 }) as unknown as new () => WebitelWebWidgetElement;
 
 export function defineWebitelWebWidget(
