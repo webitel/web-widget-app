@@ -3,6 +3,7 @@
     <!-- [Claude] Mounted on the first open and kept afterwards, so reopening is instant and the window keeps its state. Rises from the launcher's corner when it opens and sinks back when it closes. -->
     <transition
       name="widget-window"
+      @before-leave="isWindowLeaving = true"
       @after-leave="onWindowHidden"
       @leave-cancelled="onWindowHidden"
     >
@@ -13,7 +14,9 @@
         @ready="onWindowReady"
       />
     </transition>
+    <!-- [Claude] Hidden while the window is open: the window's own close button takes over. Kept mounted, so the badge stays up to date. Comes back once the window has finished closing, so the window doesn't jump up under it. -->
     <widget-launcher
+      v-show="!isOpen && !isWindowLeaving"
       :open="isOpen"
       :unread-count="unreadCount"
       @toggle="toggle"
@@ -97,6 +100,7 @@ const { unreadCount } = clientState;
 
 const isOpen = ref(false);
 const isWindowInitialized = ref(false);
+const isWindowLeaving = ref(false);
 
 // [Claude] open/close/toggle return promises: the window's code downloads on the first open, and closing ends with an animation, so a site can wait for either before doing something with the window.
 let isWindowReady = false;
@@ -110,6 +114,7 @@ const onWindowReady = () => {
 };
 
 const onWindowHidden = () => {
+	isWindowLeaving.value = false;
 	resolveWindowHidden();
 };
 
