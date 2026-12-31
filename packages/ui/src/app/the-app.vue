@@ -23,15 +23,19 @@
 
 <script setup lang="ts">
 import type { WebWidgetClient } from '@webitel/web-widget-core';
+import { usePrimeVue } from 'primevue/config';
 import {
+	computed,
 	defineAsyncComponent,
 	nextTick,
-	type PropType,
 	ref,
 	toRef,
 	useShadowRoot,
+	watch,
 } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { provideWidgetClient } from '../composables/widget-client';
+import { loadPrimevueLocale, resolveLanguage } from '../i18n';
 import { useHostEvents } from '../public-api/events';
 import { setupShadowRoot } from '../shadow';
 import WidgetLauncher from './widget-launcher.vue';
@@ -39,21 +43,20 @@ import WidgetLauncher from './widget-launcher.vue';
 // [Claude] A separate chunk, downloaded on the first open: the page only pays for the launcher (see build/check-size.ts).
 const WidgetWindow = defineAsyncComponent(() => import('./widget-window.vue'));
 
-const props = defineProps({
-	client: {
-		type: Object as PropType<WebWidgetClient | null>,
-		default: null,
+const props = withDefaults(
+	defineProps<{
+		client?: WebWidgetClient | null;
+		/** Interface language (`uk`, `en`, …). Without it: the page's `<html lang>`, then the browser's language, then English. */
+		language?: string | null;
+		/** Webitel's fonts, loaded by the site script only (npm: the site's `fonts.css` import). `false`: none is declared or downloaded, and text uses the browser's default sans-serif. A string from the `load-webitel-fonts` attribute, where "false" would otherwise read as true. */
+		loadWebitelFonts?: boolean | string;
+	}>(),
+	{
+		client: null,
+		language: null,
+		loadWebitelFonts: true,
 	},
-	/** Webitel's fonts, loaded by the site script only (npm: the site's `fonts.css` import). `false`: none is declared or downloaded, and text uses the browser's default sans-serif. */
-	loadWebitelFonts: {
-		// [Claude] Boolean when set as a property; from the `load-webitel-fonts` attribute it arrives as text, where "false" would otherwise read as true.
-		type: [
-			Boolean,
-			String,
-		] as PropType<boolean | string>,
-		default: true,
-	},
-});
+);
 
 // [Claude] Runs before any child renders, so ui-sdk styles, PrimeVue's theme and its overlays already target this element's shadow root.
 const shadowRoot = useShadowRoot();
@@ -63,6 +66,28 @@ if (shadowRoot) {
 			props.loadWebitelFonts !== false && props.loadWebitelFonts !== 'false',
 	});
 }
+
+const { locale } = useI18n({
+	useScope: 'global',
+});
+const primevue = usePrimeVue();
+const resolvedLanguage = computed(() => resolveLanguage(props.language));
+
+// [Claude] Before the first render, so texts appear in the right language straight away; PrimeVue's own texts follow once their file has loaded.
+watch(
+	resolvedLanguage,
+	(current) => {
+		locale.value = current;
+		loadPrimevueLocale(current).then((primevueLocale) => {
+			if (resolvedLanguage.value === current) {
+				primevue.config.locale = primevueLocale;
+			}
+		});
+	},
+	{
+		immediate: true,
+	},
+);
 
 const clientRef = toRef(props, 'client');
 const { unreadCount } = provideWidgetClient(clientRef);

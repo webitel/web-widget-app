@@ -33,7 +33,7 @@ the fonts load from the `fonts/` folder next to it, so nothing else is needed.
 ```
 
 The launcher appears in the bottom-right corner. Without `language` the widget
-takes `<html lang>` (here `uk`), then the browser's languages, then English.
+takes `<html lang>` (here `uk`), then the browser's language, then English.
 
 ## What gets loaded
 
